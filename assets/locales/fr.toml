@@ -24,6 +24,7 @@ categories = [
     "Noms et st&yles de police",
     "Tailles police et &fenêtre",
 ]
+screen_saver_sounds = "Avec ses s&ons"
 rotate_monthly = "Changer chaque &mois"
 
 ok = "OK"

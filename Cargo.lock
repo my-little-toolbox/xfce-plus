@@ -3626,6 +3626,7 @@ dependencies = [
  "ico",
  "image",
  "include_dir",
+ "rustix 1.1.7",
  "serde",
  "symphonia",
  "toml",

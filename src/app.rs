@@ -24,7 +24,9 @@ pub const WINDOW_SIZE: Vec2 = Vec2::new(633.0, 451.0);
 const SIDE_WIDTH: f32 = 192.0;
 /// Tops of the category check boxes.
 const CATEGORY_ROWS: [f32; CATEGORY_COUNT] =
-    [187.0, 212.0, 236.0, 260.0, 285.0, 309.0, 333.0, 358.0];
+    [187.0, 230.0, 251.0, 273.0, 294.0, 315.0, 337.0, 358.0];
+/// Under the box of the screen saver.
+const SAVER_SOUNDS_ROW: f32 = 208.0;
 pub const CATEGORY_COUNT: usize = 8;
 
 /// Index of the entry standing for the current XFCE settings.
@@ -108,6 +110,8 @@ pub struct App {
     applied: Option<Colors>,
     shown: Shown,
     categories: [bool; CATEGORY_COUNT],
+    /// Whether screen savers play their sounds.
+    saver_sounds: bool,
     rotate_monthly: bool,
     dialog: Option<Dialog>,
 }
@@ -155,6 +159,7 @@ impl App {
             text,
             strings,
             categories: std::array::from_fn(|index| APPLICABLE.contains(&index)),
+            saver_sounds: xfce::has_saver_sounds(),
             rotate_monthly: false,
             dialog: notice.map(|lines| Dialog::Notice {
                 lines,
@@ -210,6 +215,7 @@ impl App {
         let parts = Parts {
             screen_saver: self.categories[SCREEN_SAVER_CATEGORY]
                 && self.shown.theme.screen_saver.is_some(),
+            saver_sounds: self.saver_sounds,
             sounds: self.categories[SOUNDS_CATEGORY],
             pointers: self.categories[POINTERS_CATEGORY],
             wallpaper: self.categories[WALLPAPER_CATEGORY],
@@ -218,6 +224,7 @@ impl App {
         };
         let Parts {
             screen_saver,
+            saver_sounds: _,
             sounds,
             pointers,
             wallpaper,
@@ -381,6 +388,7 @@ impl App {
             dialog = Some(Dialog::ScreenSaver(Box::new(ScreenSaver::new(
                 ui.ctx(),
                 theme.screen_saver.clone(),
+                self.saver_sounds,
             ))));
         }
         let details = place(434.0, 81.0, SIDE_WIDTH - 16.0, 23.0);
@@ -418,6 +426,15 @@ impl App {
                 enabled,
             );
         }
+        widgets::checkbox(
+            ui,
+            skin,
+            at(454.0, SAVER_SOUNDS_ROW),
+            SIDE_WIDTH - 36.0,
+            &s.screen_saver_sounds,
+            &mut self.saver_sounds,
+            is_theme && theme.screen_saver.is_some() && self.categories[SCREEN_SAVER_CATEGORY],
+        );
         widgets::checkbox(
             ui,
             skin,

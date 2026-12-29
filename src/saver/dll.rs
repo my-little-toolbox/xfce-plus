@@ -14,6 +14,8 @@ const SHEET: u32 = 0x101;
 const PICTURE: u32 = 0x105;
 const PATH: u32 = 0x12c;
 const BITMAP: u32 = 2;
+/// Stands for the type named "WAVE".
+pub(super) const SOUND: u32 = 1 << 31;
 
 const STATIC_SIZE: u32 = 0x54;
 const MAX_ITEMS: i32 = 1000;
@@ -74,6 +76,8 @@ pub struct Step {
 pub struct Frame {
     pub offset: [i32; 2],
     pub cel: usize,
+    /// Name of the sound that starts with this frame, or zero.
+    pub sound: u32,
 }
 
 pub struct Path {
@@ -108,6 +112,8 @@ pub struct Scene {
     pub steps: Vec<Step>,
     pub sprites: HashMap<u32, Sprite>,
     pub sheets: HashMap<u32, Sheet>,
+    /// WAVE files.
+    pub sounds: HashMap<u32, Vec<u8>>,
 }
 
 /// Bytes read at little endian offsets.
@@ -219,8 +225,21 @@ impl<'a> Library<'a> {
                 })
                 .collect()
         };
+        let is_sound = |kind: u32| {
+            const NAME: [u16; 5] = [4, b'W' as u16, b'A' as u16, b'V' as u16, b'E' as u16];
+            let start = kind & !DIRECTORY;
+            (0..)
+                .step_by(2)
+                .zip(NAME)
+                .all(|(offset, unit)| root.u16(start.saturating_add(offset)) == Some(unit))
+        };
         for (kind, names) in entries(0)? {
-            if kind & DIRECTORY != 0 || names & DIRECTORY == 0 {
+            let kind = match kind {
+                kind if kind & DIRECTORY == 0 => kind,
+                kind if is_sound(kind) => SOUND,
+                _ => continue,
+            };
+            if names & DIRECTORY == 0 {
                 continue;
             }
             for (name, languages) in entries(names & !DIRECTORY)? {
@@ -282,6 +301,7 @@ impl<'a> Library<'a> {
                 Some(Frame {
                     offset: [i32::from(path.i16(frame)?), i32::from(path.i16(frame + 2)?)],
                     cel: usize::from(path.u16(frame + 4)?),
+                    sound: u32::from(path.u16(frame + 6)?),
                 })
             })
             .collect::<Option<_>>()?;
@@ -526,12 +546,19 @@ impl Scene {
             }
             sprites.insert(item.sprite, sprite);
         }
+        let sounds = library
+            .resources
+            .iter()
+            .filter(|((kind, _), _)| *kind == SOUND)
+            .map(|((_, name), data)| (*name, data.to_vec()))
+            .collect();
         Some(Self {
             statics,
             actors,
             steps,
             sprites,
             sheets,
+            sounds,
         })
     }
 }

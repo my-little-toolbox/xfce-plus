@@ -298,6 +298,16 @@ impl Player {
         }
     }
 
+    /// The WAVE file of the last sound that started since the previous call. It
+    /// replaces the one being played.
+    pub fn take_sound(&mut self) -> Option<&[u8]> {
+        match self {
+            Self::Scene(engine) => engine.take_sound(),
+            Self::Sprites(sprites) => sprites.take_sound(),
+            _ => None,
+        }
+    }
+
     /// Time to wait before the next update, in milliseconds.
     pub fn idle_time(&self) -> u32 {
         match self {

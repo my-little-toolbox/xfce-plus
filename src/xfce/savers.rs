@@ -19,6 +19,8 @@ use crate::{library, parse};
 use xfce_plus::saver::{Kind, Program};
 
 const PROGRAM: &str = "xfce-plus-saver";
+/// Option of the program.
+const SOUND: &str = "--sound ";
 const FOLDER: &str = "screen-savers";
 /// Extensions of folders, and of all the files in them.
 const SLIDES: &str = "slides";
@@ -164,7 +166,7 @@ fn launcher(name: &str, command: &str) -> String {
 }
 
 /// Installs the screen savers of the library, and selects the one of a theme.
-pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
+pub fn apply(theme: &Path, name: &str, sounds: bool) -> Result<(), String> {
     let text = |error: io::Error| error.to_string();
     let mut savers: Vec<Saver> = library::directory()
         .map(|directory| library::scan(&directory))
@@ -215,6 +217,7 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(text)?;
     std::fs::create_dir_all(&launchers).map_err(text)?;
     let mut commands = Vec::new();
+    let sound = if sounds { SOUND } else { "" };
     for Saver {
         name,
         slug,
@@ -234,14 +237,17 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
         }
         let file = plain(&file).map_err(text)?;
         if let Some(system) = &system {
-            let command = format!("{} -root {option}\"{file}\"", plain(system).map_err(text)?);
+            let command = format!(
+                "{} -root {sound}{option}\"{file}\"",
+                plain(system).map_err(text)?
+            );
             let path = launchers.join(format!("{PREFIX}{slug}.desktop"));
             write(&path, launcher(name, &command).as_bytes(), 0o644).map_err(text)?;
         }
         // The name comes first, between quotes.
         let title = name.replace(['"', '\\'], "").replace(char::is_control, " ");
         commands.push(format!(
-            "\"{TITLE}{title}\" \"{program_text}\" -root {option}\"{file}\""
+            "\"{TITLE}{title}\" \"{program_text}\" -root {sound}{option}\"{file}\""
         ));
     }
 
@@ -365,6 +371,27 @@ fn xscreensaver_settings(
     text + "\n"
 }
 
+/// Whether our screen savers were installed with their sounds.
+pub fn have_sounds() -> bool {
+    let launchers = launchers()
+        .and_then(std::fs::read_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|file| file.path());
+    let settings = home().map(|home| home.join(OTHER_SETTINGS));
+    launchers
+        .chain(settings)
+        .filter_map(|path| std::fs::read(path).ok())
+        .any(|text| plays_sounds(&String::from_utf8_lossy(&text)))
+}
+
+fn plays_sounds(text: &str) -> bool {
+    let option = format!(" -root {SOUND}");
+    text.lines()
+        .any(|line| line.contains(PROGRAM) && line.contains(&option))
+}
+
 /// Whether the list of xfce4-screensaver refers to our launchers.
 pub fn is_selected() -> bool {
     settings::get(LIST).is_some_and(|list| list.contains(&format!("{MENU_PREFIX}{PREFIX}")))
@@ -452,6 +479,14 @@ mod tests {
         assert_eq!(again.matches("/d/saver").count(), 1);
         assert_eq!(again.matches("maze --root").count(), 1);
         assert!(again.contains("timeout: 5"));
+    }
+
+    #[test]
+    fn sounds_are_known_from_the_commands() {
+        let launcher = |option| launcher("A", &format!("/d/xfce-plus-saver -root {option}\"/f\""));
+        assert!(plays_sounds(&launcher(SOUND)));
+        assert!(!plays_sounds(&launcher("")));
+        assert!(!plays_sounds("  other -root --sound x"));
     }
 
     #[test]

@@ -7,7 +7,6 @@ mod i18n;
 mod library;
 mod parse;
 mod register;
-mod sound;
 mod theme;
 mod ui;
 mod xfce;
