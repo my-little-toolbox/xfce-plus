@@ -58,7 +58,9 @@ fn format(kind: Kind) -> (&'static str, &'static str) {
         Kind::Scene => ("dll", ""),
         Kind::Blocks => ("picture", "--blocks "),
         Kind::Lens => ("picture", "--lens "),
+        Kind::Tiles => ("picture", "--tiles "),
         Kind::Slides => (SLIDES, "--slides "),
+        Kind::Original => ("original", "--original "),
     }
 }
 
@@ -411,7 +413,7 @@ fn remove_copies(folder: &Path) -> io::Result<()> {
         for file in files.flatten() {
             let path = file.path();
             match path.extension().and_then(OsStr::to_str) {
-                Some("dll" | "picture") => ignore_missing(std::fs::remove_file(path))?,
+                Some("dll" | "picture" | "original") => ignore_missing(std::fs::remove_file(path))?,
                 Some(SLIDES) if file.file_type()?.is_dir() => remove_copies(&path)?,
                 _ => {}
             }
@@ -462,6 +464,7 @@ mod tests {
             "data/screen-savers/a.dll",
             "data/screen-savers/b.picture",
             "data/screen-savers/c.slides/000.picture",
+            "data/screen-savers/d.original",
             "data/wallpaper-1.jpg",
         ];
         for file in files {

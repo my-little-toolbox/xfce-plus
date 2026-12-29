@@ -146,6 +146,10 @@ fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Program> {
         Err(_) => {
             let program = files.read(&file).ok()?;
             let kind = Program::effect(&program)?;
+            if kind == Kind::Original {
+                let files = vec![program];
+                return Some(Program { kind, files });
+            }
             let pictures = if kind == Kind::Slides {
                 let (folder, names) = Program::slides(&program)?;
                 let path = |name| format!("{folder}/{name}");

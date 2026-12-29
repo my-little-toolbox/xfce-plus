@@ -17,7 +17,10 @@ use x11rb::wrapper::ConnectionExt as _;
 use xfce_plus::saver::{Kind, Player, Program, Rect};
 
 const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] \
-                     (FILE.dll | --blocks PICTURE | --lens PICTURE | --slides FOLDER)";
+                     \
+                     (FILE.dll | --blocks PICTURE | --lens PICTURE | --tiles PICTURE | \
+                     --slides FOLDER | \
+                     --original FILE.scr)";
 
 struct Options {
     window: Option<Window>,
@@ -46,7 +49,9 @@ fn options() -> Option<Options> {
             Some("-root" | "--root") => root = true,
             Some("--blocks") => kind = Kind::Blocks,
             Some("--lens") => kind = Kind::Lens,
+            Some("--tiles") => kind = Kind::Tiles,
             Some("--slides") => kind = Kind::Slides,
+            Some("--original") => kind = Kind::Original,
             Some("-window-id" | "--window-id") => {
                 window = Some(window_id(arguments.next()?.to_str()?)?);
             }

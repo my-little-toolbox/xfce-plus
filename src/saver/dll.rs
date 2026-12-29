@@ -112,14 +112,14 @@ pub struct Scene {
 
 /// Bytes read at little endian offsets.
 #[derive(Clone, Copy)]
-struct Bytes<'a>(&'a [u8]);
+pub(super) struct Bytes<'a>(pub(super) &'a [u8]);
 
 impl<'a> Bytes<'a> {
-    fn array<const N: usize>(self, offset: u32) -> Option<[u8; N]> {
+    pub(super) fn array<const N: usize>(self, offset: u32) -> Option<[u8; N]> {
         self.0.get(offset as usize..)?.first_chunk().copied()
     }
 
-    fn u16(self, offset: u32) -> Option<u16> {
+    pub(super) fn u16(self, offset: u32) -> Option<u16> {
         self.array(offset).map(u16::from_le_bytes)
     }
 
@@ -127,7 +127,7 @@ impl<'a> Bytes<'a> {
         self.array(offset).map(i16::from_le_bytes)
     }
 
-    fn u32(self, offset: u32) -> Option<u32> {
+    pub(super) fn u32(self, offset: u32) -> Option<u32> {
         self.array(offset).map(u32::from_le_bytes)
     }
 
@@ -150,7 +150,7 @@ struct Section {
     offset: u32,
 }
 
-struct Library<'a> {
+pub(super) struct Library<'a> {
     bytes: Bytes<'a>,
     base: u32,
     sections: Vec<Section>,
@@ -158,7 +158,7 @@ struct Library<'a> {
 }
 
 impl<'a> Library<'a> {
-    fn new(data: &'a [u8]) -> Option<Self> {
+    pub(super) fn new(data: &'a [u8]) -> Option<Self> {
         let bytes = Bytes(data);
         let header = bytes.u32(0x3c)?;
         if bytes.array(0)? != *b"MZ" || bytes.array(header)? != *b"PE\0\0" {
@@ -236,7 +236,7 @@ impl<'a> Library<'a> {
         Some(())
     }
 
-    fn resource(&self, kind: u32, name: u32) -> Option<Bytes<'a>> {
+    pub(super) fn resource(&self, kind: u32, name: u32) -> Option<Bytes<'a>> {
         self.resources.get(&(kind, name)).copied().map(Bytes)
     }
 
