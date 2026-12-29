@@ -20,6 +20,8 @@ use xfce_plus::saver::{Kind, Program};
 
 const PROGRAM: &str = "xfce-plus-saver";
 const FOLDER: &str = "screen-savers";
+/// Extension of folders of pictures.
+const SLIDES: &str = "slides";
 /// Starts the name of our launchers.
 const PREFIX: &str = "xfce-plus-";
 /// Starts the names shown in the lists, to find them easily.
@@ -50,12 +52,13 @@ struct Saver {
     program: Program,
 }
 
-/// Extension of the copied file, and the option that tells how to play it.
+/// Extension of the copied file or folder, and the option that tells how to play it.
 fn format(kind: Kind) -> (&'static str, &'static str) {
     match kind {
         Kind::Scene => ("dll", ""),
         Kind::Blocks => ("picture", "--blocks "),
         Kind::Lens => ("picture", "--lens "),
+        Kind::Slides => (SLIDES, "--slides "),
     }
 }
 
@@ -216,7 +219,15 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
     {
         let (extension, option) = format(program.kind);
         let file = folder.join(format!("{slug}.{extension}"));
-        write(&file, &program.data, 0o644).map_err(text)?;
+        if program.kind == Kind::Slides {
+            std::fs::create_dir_all(&file).map_err(text)?;
+            for (index, picture) in program.files.iter().enumerate() {
+                let path = file.join(format!("{index:03}.picture"));
+                write(&path, picture, 0o644).map_err(text)?;
+            }
+        } else if let [content] = program.files.as_slice() {
+            write(&file, content, 0o644).map_err(text)?;
+        }
         let file = plain(&file).map_err(text)?;
         if let Some(system) = &system {
             let command = format!("{} -root {option}\"{file}\"", plain(system).map_err(text)?);
@@ -390,17 +401,22 @@ fn remove_files(launchers: &Path, data: &Path) -> io::Result<()> {
         // Unless it holds something else.
         let _ = std::fs::remove_dir(launchers);
     }
-    let folder = data.join(FOLDER);
-    if let Ok(files) = std::fs::read_dir(&folder) {
-        for file in files.flatten().map(|file| file.path()) {
-            if file
-                .extension()
-                .is_some_and(|extension| extension == "dll" || extension == "picture")
-            {
-                ignore_missing(std::fs::remove_file(file))?;
+    remove_copies(&data.join(FOLDER))
+}
+
+/// Deletes the files that screen savers play, and their folder unless it holds
+/// something else.
+fn remove_copies(folder: &Path) -> io::Result<()> {
+    if let Ok(files) = std::fs::read_dir(folder) {
+        for file in files.flatten() {
+            let path = file.path();
+            match path.extension().and_then(OsStr::to_str) {
+                Some("dll" | "picture") => ignore_missing(std::fs::remove_file(path))?,
+                Some(SLIDES) if file.file_type()?.is_dir() => remove_copies(&path)?,
+                _ => {}
             }
         }
-        let _ = std::fs::remove_dir(&folder);
+        let _ = std::fs::remove_dir(folder);
     }
     Ok(())
 }
@@ -445,6 +461,7 @@ mod tests {
             "data/xfce-plus-saver",
             "data/screen-savers/a.dll",
             "data/screen-savers/b.picture",
+            "data/screen-savers/c.slides/000.picture",
             "data/wallpaper-1.jpg",
         ];
         for file in files {

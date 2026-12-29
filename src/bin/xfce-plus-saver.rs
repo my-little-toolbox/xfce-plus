@@ -1,4 +1,4 @@
-//! Plays the screen savers of the Plus! 95 themes, for XScreenSaver and
+//! Plays the screen savers of the Plus! themes, for XScreenSaver and
 //! xfce4-screensaver. Nothing of the original programs is run.
 
 use std::error::Error;
@@ -17,7 +17,7 @@ use x11rb::wrapper::ConnectionExt as _;
 use xfce_plus::saver::{Kind, Player, Program, Rect};
 
 const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] \
-                     (FILE.dll | --blocks PICTURE | --lens PICTURE)";
+                     (FILE.dll | --blocks PICTURE | --lens PICTURE | --slides FOLDER)";
 
 struct Options {
     window: Option<Window>,
@@ -46,6 +46,7 @@ fn options() -> Option<Options> {
             Some("-root" | "--root") => root = true,
             Some("--blocks") => kind = Kind::Blocks,
             Some("--lens") => kind = Kind::Lens,
+            Some("--slides") => kind = Kind::Slides,
             Some("-window-id" | "--window-id") => {
                 window = Some(window_id(arguments.next()?.to_str()?)?);
             }
@@ -132,13 +133,24 @@ impl Screen {
     }
 }
 
+/// The file, or those of the folder in the order of their names.
+fn read(options: &Options) -> std::io::Result<Vec<Vec<u8>>> {
+    if options.kind != Kind::Slides {
+        return Ok(vec![std::fs::read(&options.file)?]);
+    }
+    let mut files = std::fs::read_dir(&options.file)?
+        .map(|file| Ok(file?.path()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    files.sort();
+    files.iter().map(std::fs::read).collect()
+}
+
 fn run(options: &Options) -> Result<(), Box<dyn Error>> {
-    let data = std::fs::read(&options.file)
-        .map_err(|error| format!("{}: {error}", options.file.display()))?;
+    let files = read(options).map_err(|error| format!("{}: {error}", options.file.display()))?;
     // Fails before anything is shown.
     let program = Program {
         kind: options.kind,
-        data,
+        files,
     };
     program
         .check()
