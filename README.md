@@ -128,11 +128,15 @@ themes are played by `xfce-plus-saver`, written from scratch:
 - Cathy, Doonesbury, FoxTrot, Garfield, Peanuts, PhotoDisc and Windows 98 (high
   color): it only reads the pictures in the `.scr` itself;
 - Cityscape: pieces of the wallpaper of the theme leave their places and move as
-  tents, prisms and cubes.
+  tents, prisms and cubes;
+- Architecture, Falling Leaves, Geometry, Jazz, Rock-n-Roll and Science Fiction:
+  copies of small objects make shapes that never stop moving. It reads the scene,
+  the objects and the pictures in the folder of the theme.
 
 The originals of "Blocks" and "Lens" could also change the current screen, and the
 one of Cityscape always does. All but the first ones had options: only the
-default ones are there. None of these screen savers has sound yet. For the other themes, the box is disabled and the preview shows a star field.
+default ones are there. None of these screen savers has sound
+yet. For the other themes, the box is disabled and the preview shows a star field.
 
 Applying one adds all those of the library to the list of the screen saver of the
 desktop, with names that start with "XFCE Plus!", and selects the one of the

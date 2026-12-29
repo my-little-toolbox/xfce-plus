@@ -134,7 +134,7 @@ pub fn load(path: &Path, name: &str) -> Result<Theme, String> {
 /// Screen saver of a theme, if it is one that can be played. The program itself is
 /// the same in many themes: all the content is in a library of the same name.
 /// Others change what is on the screen, and are given the wallpaper, or show the
-/// pictures of the theme.
+/// pictures or the scene of the theme.
 fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Program> {
     let file = ini.file("boot", "SCRNSAVE.EXE")?;
     let (name, _) = file.rsplit_once('.')?;
@@ -150,19 +150,32 @@ fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Program> {
                 let files = vec![program];
                 return Some(Program { kind, files });
             }
-            let pictures = if kind == Kind::Slides {
-                let (folder, names) = Program::slides(&program)?;
-                let path = |name| format!("{folder}/{name}");
-                names.into_iter().map(path).collect()
-            } else {
-                let wallpaper = ini.file(r"Control Panel\Desktop", "Wallpaper")?;
-                vec![wallpaper_image(&wallpaper)]
+            let wallpaper = ini.file(r"Control Panel\Desktop", "Wallpaper");
+            let names = match kind {
+                Kind::Slides => {
+                    let (folder, names) = Program::slides(&program)?;
+                    let path = |name| format!("{folder}/{name}");
+                    names.into_iter().map(path).collect()
+                }
+                Kind::Shapes => {
+                    // The scene has the name of the folder.
+                    let wallpaper = wallpaper?;
+                    let (folder, _) = wallpaper.rsplit_once('/')?;
+                    let name = base_name(folder);
+                    let scene = format!("{folder}/{name}.scn");
+                    let files = Program::scene_files(&files.read(&scene).ok()?);
+                    let path = |name| format!("{folder}/{name}");
+                    std::iter::once(scene)
+                        .chain(files.into_iter().map(path))
+                        .collect()
+                }
+                _ => vec![wallpaper_image(&wallpaper?)],
             };
             Program {
                 kind,
-                files: pictures
+                files: names
                     .iter()
-                    .map(|picture| files.read(picture).ok())
+                    .map(|name| files.read(name).ok())
                     .collect::<Option<_>>()?,
             }
         }
