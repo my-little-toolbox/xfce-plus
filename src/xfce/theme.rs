@@ -36,10 +36,12 @@ const PALETTE: [&str; 14] = [
     "inactive_title_text",
 ];
 
-/// Shape of the gradient of title bars. xfwm4 cannot stretch pictures to the
-/// width of each window: it crops one as wide as the screen. Above 1, colors
-/// change faster on the left, so that small windows show more of them.
-const GRADIENT_EASE: f32 = 1.6;
+/// Columns of the picture of title bars, which xfwm4 stretches to the width of
+/// each window: the gradient, then its last color. The latter covers a fifth of
+/// the bar, so that the gradient ends before the buttons, even in small windows.
+/// `gtk-csd.css` does the same.
+const GRADIENT_STEPS: usize = 256;
+const GRADIENT_WIDTH: usize = GRADIENT_STEPS * 5 / 4;
 
 /// Names used in the template and in `.theme` files.
 pub fn named(c: &Colors) -> [(&'static str, &'static str, Color32); 22] {
@@ -85,8 +87,8 @@ fn hex(color: Color32) -> String {
     format!("#{:02X}{:02X}{:02X}", color.r(), color.g(), color.b())
 }
 
-/// Files of the theme, relative to its folder. `width` is that of the screen.
-pub fn render(colors: &Colors, width: usize) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
+/// Files of the theme, relative to its folder.
+pub fn render(colors: &Colors) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
     let mut colors = *colors;
     // Some themes hide disabled text, relying on the relief Windows adds.
     if colors.gray_text == colors.button_face {
@@ -122,9 +124,8 @@ pub fn render(colors: &Colors, width: usize) -> io::Result<Vec<(PathBuf, Vec<u8>
         ),
     ] {
         if start != end {
-            let picture = gradient(&colors, start, end, width);
-            let path = format!("xfwm4/title-3-{state}.xpm");
-            files.retain(|(existing, _)| existing.as_os_str() != path.as_str());
+            let picture = gradient(&colors, start, end);
+            let path = format!("xfwm4/title-{state}-stretch.xpm");
             files.push((path.into(), picture.into_bytes()));
         }
     }
@@ -167,10 +168,9 @@ fn recolor(template: &[u8], palette: &[Color32]) -> io::Result<Vec<u8>> {
 }
 
 /// Title bar, 24 pixels high.
-fn gradient(colors: &Colors, start: Color32, end: Color32, width: usize) -> String {
+fn gradient(colors: &Colors, start: Color32, end: Color32) -> String {
     use std::fmt::Write;
 
-    const STEPS: usize = 256;
     // Two letters: "aa" to "pp".
     let key = |step: usize| {
         [step / 16, step % 16]
@@ -179,25 +179,22 @@ fn gradient(colors: &Colors, start: Color32, end: Color32, width: usize) -> Stri
             .collect::<String>()
     };
     let mut picture = format!(
-        "/* XPM */\nstatic char * title_xpm[] = {{\n\"{width} 24 {} 2\",\n",
-        STEPS + 2
+        "/* XPM */\nstatic char * title_xpm[] = {{\n\"{GRADIENT_WIDTH} 24 {} 2\",\n",
+        GRADIENT_STEPS + 2
     );
     let _ = writeln!(picture, "\"++ c {}\",", hex(colors.button_hilight));
     let _ = writeln!(picture, "\"@@ c {}\",", hex(colors.button_face));
-    for step in 0..STEPS {
-        let color = art::mix(start, end, step as f32 / (STEPS - 1) as f32);
+    for step in 0..GRADIENT_STEPS {
+        let color = art::mix(start, end, step as f32 / (GRADIENT_STEPS - 1) as f32);
         let _ = writeln!(picture, "\"{} c {}\",", key(step), hex(color));
     }
-    let row: String = (0..width)
-        .map(|x| {
-            let left = 1.0 - x as f32 / width as f32;
-            key(((1.0 - left.powf(GRADIENT_EASE)) * (STEPS - 1) as f32).round() as usize)
-        })
+    let row: String = (0..GRADIENT_WIDTH)
+        .map(|x| key(x.min(GRADIENT_STEPS - 1)))
         .collect();
     let rows: Vec<String> = (0..24)
         .map(|y| match y {
-            1 => "++".repeat(width),
-            0 | 2 | 3 | 22 | 23 => "@@".repeat(width),
+            1 => "++".repeat(GRADIENT_WIDTH),
+            0 | 2 | 3 | 22 | 23 => "@@".repeat(GRADIENT_WIDTH),
             _ => row.clone(),
         })
         .map(|row| format!("\"{row}\""))
@@ -212,7 +209,7 @@ mod tests {
 
     #[test]
     fn every_placeholder_is_replaced() {
-        let files = render(&CLASSIC, 1920).unwrap();
+        let files = render(&CLASSIC).unwrap();
         assert!(files.len() > 250);
         for (path, bytes) in files {
             if let Ok(text) = std::str::from_utf8(&bytes) {
@@ -227,7 +224,7 @@ mod tests {
             button_face: Color32::from_rgb(1, 2, 3),
             ..CLASSIC
         };
-        let files = render(&colors, 1920).unwrap();
+        let files = render(&colors).unwrap();
         let (_, bytes) = files
             .iter()
             .find(|(path, _)| path.ends_with("gtk-3.0/assets/scrollbar_button.png"))

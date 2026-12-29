@@ -145,11 +145,11 @@ window.background.dialog.solid-csd .homepage > button:checked, window.background
     background-color: @button_bg_color;
 }
 
-/* Gradients of title bars */
+/* Gradients of title bars, which end before the buttons */
 headerbar {
-    background-image: linear-gradient(to right, {{active_title}}, {{gradient_active_title}});
+    background-image: linear-gradient(to right, {{active_title}}, {{gradient_active_title}} 80%);
 }
 
 headerbar:backdrop {
-    background-image: linear-gradient(to right, {{inactive_title}}, {{gradient_inactive_title}});
+    background-image: linear-gradient(to right, {{inactive_title}}, {{gradient_inactive_title}} 80%);
 }

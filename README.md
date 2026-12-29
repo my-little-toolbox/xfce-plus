@@ -1,4 +1,8 @@
-# Desktop Themes for XFCE
+<p align="center">
+  <img src="logo.png" alt="XFCE Plus!" width="271">
+</p>
+
+# XFCE Plus!
 
 A replica of the Windows 98 "Desktop Themes" control panel, for XFCE on X11.
 See `CAHIER_DES_CHARGES.md` for the full specification (in French).
@@ -44,8 +48,6 @@ respect the GPL.
 
 Known limits:
 
-- xfwm4 cannot stretch the gradient of title bars: it spans the width of the
-  screen, so that smaller windows only show its beginning;
 - wallpapers fill the screen without distortion, which crops 4:3 pictures;
 - XFCE never signals that the trash was emptied nor that a program crashed:
   these two sounds are installed, but nothing plays them;

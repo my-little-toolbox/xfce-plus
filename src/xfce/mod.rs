@@ -144,8 +144,8 @@ fn write(directory: &Path, files: &[(PathBuf, Vec<u8>)]) -> io::Result<()> {
     Ok(())
 }
 
-fn gtk_theme(name: &str, colors: &Colors, width: usize) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
-    let mut files = theme::render(colors, width)?;
+fn gtk_theme(name: &str, colors: &Colors) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
+    let mut files = theme::render(colors)?;
     files.push((STATE.into(), state(name, colors).into_bytes()));
     let index = format!(
         "[Desktop Entry]\nType=X-GNOME-Metatheme\nName={NAME}\nComment={name}\n\n\
@@ -277,14 +277,12 @@ fn apply(path: &Path, name: &str, colors: &Colors, parts: Parts) -> Result<(), S
     let text = |error: io::Error| error.to_string();
     let home = home().map_err(text)?;
     let assets = parse::assets(path)?;
-    let monitors = settings::monitors();
-    let backdrops = settings::backdrops(&monitors);
+    let backdrops = settings::backdrops(&settings::monitors());
     save_previous_settings(&backdrops).map_err(text)?;
 
     let mut changed: Vec<(Setting, &str)> = Vec::new();
     if parts.colors {
-        let width = monitors.iter().map(|(_, width)| *width).max();
-        let files = gtk_theme(name, colors, width.unwrap_or(1920)).map_err(text)?;
+        let files = gtk_theme(name, colors).map_err(text)?;
         install(&home.join(".themes"), NAME, &files).map_err(text)?;
         changed.extend([(GTK_THEME, NAME), (WINDOW_THEME, NAME)]);
     }
@@ -424,9 +422,9 @@ mod tests {
     fn install_replaces_its_own_theme() {
         let themes = directory("install");
         let mut colors = CLASSIC;
-        install(&themes, NAME, &gtk_theme("One", &colors, 800).unwrap()).unwrap();
+        install(&themes, NAME, &gtk_theme("One", &colors).unwrap()).unwrap();
         colors.button_face = egui::Color32::from_rgb(1, 2, 3);
-        install(&themes, NAME, &gtk_theme("Two", &colors, 800).unwrap()).unwrap();
+        install(&themes, NAME, &gtk_theme("Two", &colors).unwrap()).unwrap();
         let read = parse::colors_of(&themes.join(NAME).join(STATE)).unwrap();
         let entries = std::fs::read_dir(&themes).unwrap().count();
         std::fs::remove_dir_all(&themes).unwrap();
@@ -439,7 +437,7 @@ mod tests {
         let themes = directory("foreign");
         std::fs::create_dir_all(themes.join(NAME)).unwrap();
         std::fs::write(themes.join(NAME).join("mine"), b"").unwrap();
-        assert!(install(&themes, NAME, &gtk_theme("One", &CLASSIC, 800).unwrap()).is_err());
+        assert!(install(&themes, NAME, &gtk_theme("One", &CLASSIC).unwrap()).is_err());
         let kept = themes.join(NAME).join("mine").is_file();
         std::fs::remove_dir_all(&themes).unwrap();
         assert!(kept);

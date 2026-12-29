@@ -52,25 +52,25 @@ pub fn run_script(path: &Path) -> Result<(), String> {
     run("sh", &["-e", &path.to_string_lossy()]).map(drop)
 }
 
-/// Connected monitors and the widths of their current modes.
-pub fn monitors() -> Vec<(String, usize)> {
+/// Names of the connected monitors.
+pub fn monitors() -> Vec<String> {
     parse_monitors(&run("xrandr", &["--query"]).unwrap_or_default())
 }
 
-fn parse_monitors(text: &str) -> Vec<(String, usize)> {
+fn parse_monitors(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|line| {
             let (name, rest) = line.split_once(" connected ")?;
             // "primary 1920x1080+0+0 (normal ...": absent when turned off.
-            let mode = rest.split_whitespace().find(|word| word.contains('+'))?;
-            Some((name.to_owned(), mode.split_once('x')?.0.parse().ok()?))
+            let on = rest.split_whitespace().any(|word| word.contains('+'));
+            on.then(|| name.to_owned())
         })
         .collect()
 }
 
 /// Folders of `/backdrop/screen0/monitorX/workspaceN` that hold a wallpaper:
 /// those that exist already, and one per connected monitor.
-pub fn backdrops(monitors: &[(String, usize)]) -> Vec<String> {
+pub fn backdrops(monitors: &[String]) -> Vec<String> {
     let list = run("xfconf-query", &["-c", "xfce4-desktop", "-l"]).unwrap_or_default();
     let mut backdrops: Vec<String> = list
         .lines()
@@ -79,7 +79,7 @@ pub fn backdrops(monitors: &[(String, usize)]) -> Vec<String> {
         .chain(
             monitors
                 .iter()
-                .map(|(name, _)| format!("/backdrop/screen0/monitor{name}/workspace0")),
+                .map(|name| format!("/backdrop/screen0/monitor{name}/workspace0")),
         )
         .collect();
     backdrops.sort();
@@ -146,6 +146,6 @@ mod tests {
                     DP-1-3 connected primary 1920x1080+0+0 (normal left) 476mm x 268mm\n   \
                     1920x1080     60.00*+  50.00\n\
                     HDMI-1 disconnected (normal left)\n";
-        assert_eq!(parse_monitors(text), [("DP-1-3".to_owned(), 1920)]);
+        assert_eq!(parse_monitors(text), ["DP-1-3"]);
     }
 }
