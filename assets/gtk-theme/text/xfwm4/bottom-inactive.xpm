@@ -1,0 +1,12 @@
+/* XPM */
+static char * bottom_inactive_xpm[] = {
+"16 5 4 1",
+" 	c None",
+".	c {{button_dk_shadow}}",
+"@	c {{button_face}}",
+"#	c {{button_shadow}}",
+"@@@@@@@@@@@@@@@@",
+"@@@@@@@@@@@@@@@@",
+"@@@@@@@@@@@@@@@@",
+"################",
+"................"};

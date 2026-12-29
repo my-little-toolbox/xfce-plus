@@ -1,0 +1,109 @@
+# Chaînes de l'interface. « & » marque la touche mnémonique (Alt+lettre).
+window_title = "Thèmes du bureau"
+theme_label = "&Thème :"
+current_settings = "Paramètres XFCE actuels"
+other_theme = "Autre..."
+save_as = "&Enregistrer sous..."
+delete = "S&upprimer"
+clean_up = "&Nettoyer..."
+preview_of = "Aperçu de « {name} »"
+
+previews_group = "Aperçus"
+screen_saver_button = "Écran de &veille"
+pointers_sounds_button = "&Pointeurs, sons, etc..."
+
+settings_group = "Paramètres"
+settings_help = ["OK ou Appliquer applique", "à XFCE les paramètres", "sélectionnés."]
+categories = [
+    "Écran de vei&lle",
+    "Événements &sonores",
+    "Pointeurs de sou&ris",
+    "Papier peint du &bureau",
+    "&Icônes",
+    "&Couleurs",
+    "Noms et st&yles de police",
+    "Tailles police et &fenêtre",
+]
+rotate_monthly = "Changer chaque &mois"
+
+ok = "OK"
+cancel = "Annuler"
+apply = "&Appliquer"
+close = "Fermer"
+
+my_computer = "Poste de travail"
+network_neighborhood = "Voisinage réseau"
+recycle_bin = "Corbeille"
+my_documents = "Mes documents"
+inactive_window = "Fenêtre inactive"
+active_window = "Fenêtre active"
+menu_normal = "Normal"
+menu_disabled = "Désactivé"
+menu_selected = "Sélectionné"
+window_text = "Texte de la fenêtre"
+message_box = "Message"
+message_text = "Texte du message"
+
+details_title = "Aperçu de « {name} »"
+tab_pointers = "Pointeurs"
+tab_sounds = "Sons"
+tab_visuals = "Visuels"
+file_label = "Fichier :"
+no_file = "(aucun)"
+play = "&Lire"
+pointer_roles = [
+    "Sélection normale",
+    "Sélection de l'aide",
+    "Travail en arrière-plan",
+    "Occupé",
+    "Sélection de précision",
+    "Sélection de texte",
+    "Écriture manuscrite",
+    "Non disponible",
+    "Redimensionnement vertical",
+    "Redimensionnement horizontal",
+    "Redimensionnement diagonal 1",
+    "Redimensionnement diagonal 2",
+    "Déplacement",
+    "Autre sélection",
+]
+sound_events = [
+    "Démarrage de XFCE",
+    "Fermeture de XFCE",
+    "Son par défaut",
+    "Astérisque",
+    "Exclamation",
+    "Question",
+    "Arrêt critique",
+    "Erreur de programme",
+    "Vider la corbeille",
+    "Agrandir",
+    "Réduire",
+    "Restaurer (haut)",
+    "Restaurer (bas)",
+    "Affichage d'un menu",
+    "Commande de menu",
+    "Ouverture d'un programme",
+    "Fermeture d'un programme",
+]
+visual_wallpaper = "Papier peint"
+
+nothing_to_apply = ["Aucun paramètre n'est coché.", "Cochez-en au moins un pour l'appliquer."]
+clean_up_question = [
+    "Retirer tout ce que cette application a installé dans XFCE ?",
+    "",
+    "Le thème, les icônes, les pointeurs, les sons et la copie du papier peint",
+    "sont supprimés. XFCE retrouve ses paramètres d'avant le premier thème appliqué.",
+    "",
+    "Vos thèmes dans ~/.config/xfce-plus sont conservés.",
+]
+clean_up_done = ["Tout a été retiré.", "Les paramètres XFCE précédents sont rétablis."]
+clean_up_failed = "Le nettoyage n'est pas complet :"
+apply_failed = "Impossible d'appliquer le thème :"
+register_failed = "Impossible d'ajouter l'application au menu et aux paramètres :"
+play_failed = "Impossible de lire le son :"
+save_unavailable = ["L'enregistrement d'un thème n'est pas encore disponible."]
+delete_unavailable = ["La suppression d'un thème n'est pas encore disponible.", "Le fichier n'a pas été supprimé."]
+open_unavailable = ["L'ouverture d'un fichier de thème n'est pas encore disponible.", "Copiez les fichiers .themepack dans ~/.config/xfce-plus."]
+load_failed = "Impossible d'ouvrir le thème « {name} » :"
+load_incomplete = "Certains éléments du thème « {name} » n'ont pas pu être chargés :"

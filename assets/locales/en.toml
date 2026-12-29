@@ -1,0 +1,113 @@
+# UI strings. "&" marks the keyboard mnemonic of the next letter (Alt+letter).
+window_title = "Desktop Themes"
+theme_label = "&Theme:"
+current_settings = "Current XFCE settings"
+other_theme = "Other..."
+save_as = "&Save As..."
+delete = "&Delete"
+clean_up = "Clean &Up..."
+preview_of = "Preview of '{name}'"
+
+previews_group = "Previews"
+screen_saver_button = "Sc&reen Saver"
+pointers_sounds_button = "&Pointers, Sounds, etc..."
+
+settings_group = "Settings"
+settings_help = ["Click OK or Apply to apply", "the selected settings to", "XFCE."]
+# Screen saver, sounds, pointers, wallpaper, icons, colors, fonts, sizes.
+categories = [
+    "Screen sa&ver",
+    "Sound &events",
+    "&Mouse pointers",
+    "Desktop &wallpaper",
+    "&Icons",
+    "&Colors",
+    "&Font names and styles",
+    "Font and window si&zes",
+]
+rotate_monthly = "R&otate theme monthly"
+
+ok = "OK"
+cancel = "Cancel"
+apply = "&Apply"
+close = "Close"
+
+my_computer = "My Computer"
+network_neighborhood = "Network Neighborhood"
+recycle_bin = "Recycle Bin"
+my_documents = "My Documents"
+inactive_window = "Inactive Window"
+active_window = "Active Window"
+menu_normal = "Normal"
+menu_disabled = "Disabled"
+menu_selected = "Selected"
+window_text = "Window Text"
+message_box = "Message Box"
+message_text = "Message Text"
+
+details_title = "Preview '{name}'"
+tab_pointers = "Pointers"
+tab_sounds = "Sounds"
+tab_visuals = "Visuals"
+file_label = "File:"
+no_file = "(none)"
+play = "&Play"
+# Same order as theme::POINTER_ROLES.
+pointer_roles = [
+    "Normal Select",
+    "Help Select",
+    "Working in Background",
+    "Busy",
+    "Precision Select",
+    "Text Select",
+    "Handwriting",
+    "Unavailable",
+    "Vertical Resize",
+    "Horizontal Resize",
+    "Diagonal Resize 1",
+    "Diagonal Resize 2",
+    "Move",
+    "Alternate Select",
+]
+# Same order as theme::SOUND_EVENTS.
+sound_events = [
+    "Start XFCE",
+    "Exit XFCE",
+    "Default sound",
+    "Asterisk",
+    "Exclamation",
+    "Question",
+    "Critical Stop",
+    "Program error",
+    "Empty Recycle Bin",
+    "Maximize",
+    "Minimize",
+    "Restore Up",
+    "Restore Down",
+    "Menu popup",
+    "Menu command",
+    "Open program",
+    "Close program",
+]
+
+visual_wallpaper = "Wallpaper"
+
+nothing_to_apply = ["No setting is checked.", "Check at least one of them to apply it."]
+clean_up_question = [
+    "Remove everything this application installed in XFCE?",
+    "",
+    "The theme, icons, mouse pointers, sounds and wallpaper copy are deleted.",
+    "XFCE goes back to the settings it had before the first theme was applied.",
+    "",
+    "Your themes in ~/.config/xfce-plus are kept.",
+]
+clean_up_done = ["Everything was removed.", "The previous XFCE settings are back."]
+clean_up_failed = "The cleanup is not complete:"
+apply_failed = "The theme cannot be applied:"
+register_failed = "The application cannot be added to the menu and settings:"
+play_failed = "The sound cannot be played:"
+save_unavailable = ["Saving a theme is not implemented yet."]
+delete_unavailable = ["Deleting a theme is not implemented yet.", "The file was not removed."]
+open_unavailable = ["Opening a theme file is not implemented yet.", "Copy .themepack files to ~/.config/xfce-plus."]
+load_failed = "The theme '{name}' cannot be opened:"
+load_incomplete = "Some parts of the theme '{name}' cannot be loaded:"

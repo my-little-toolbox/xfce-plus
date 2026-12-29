@@ -1,0 +1,45 @@
+# Pushing a tag vX.Y.Z, the version of Cargo.toml, builds the AppImage and
+# publishes it in a GitHub release. Started by hand, it only builds the
+# AppImage, kept with the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag is the version of Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Cargo.toml says $version"; exit 1; }
+      - run: ./packaging/linux/appimage/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xfce-plus-linux
+          path: target/package/*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "xfce-plus $GITHUB_REF_NAME" --generate-notes packages/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

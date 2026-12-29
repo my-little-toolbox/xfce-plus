@@ -1,0 +1,30 @@
+[package]
+name = "xfce-plus"
+version = "0.1.0"
+edition = "2024"
+description = "Windows 95/98 desktop themes for XFCE"
+license = "GPL-3.0-only"
+repository = "https://github.com/my-little-toolbox/xfce-plus"
+
+[dependencies]
+cab = "0.6.0"
+# X11 only: Wayland is out of scope for v1.
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11"] }
+encoding_rs = "0.8.44"
+# Rasterizes system fonts.
+freetype-rs = { version = "0.39", features = ["bundled"] }
+ico = "0.6.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "bmp", "gif"] }
+# The template of the generated GTK theme.
+include_dir = "0.7"
+serde = { version = "1", features = ["derive"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["wav", "adpcm", "pcm"] }
+toml = "0.9"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# Decompressing and decoding themes is far too slow without optimizations.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Desktop Themes
+Name[fr]=Thèmes du bureau
+Comment=Preview and apply Windows 95/98 themes
+Comment[fr]=Prévisualiser et appliquer des thèmes Windows 95/98
+Exec=xfce-plus
+Icon=xfce-plus
+Terminal=false
+# The last two put it in the "Personal" section of the XFCE settings manager.
+Categories=XFCE;Settings;DesktopSettings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+Keywords=theme;colors;wallpaper;icons;cursors;sounds;windows;
+Keywords[fr]=thème;couleurs;fond d'écran;icônes;pointeurs;sons;windows;
+OnlyShowIn=XFCE;
+# Same name as the app_id of the window (src/main.rs).
+StartupWMClass=xfce-plus

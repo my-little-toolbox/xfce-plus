@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <!-- Window -->
+  <path fill="#000" d="M7 7h34v34H7z"/>
+  <path fill="#fff" d="M7 7h33v33H7z"/>
+  <path fill="#808080" d="M8 8h32v32H8z"/>
+  <path fill="#c0c0c0" d="M8 8h31v31H8z"/>
+  <path fill="#000080" d="M10 10h27v5H10z"/>
+  <path fill="#1084d0" d="M19 10h18v5H19z"/>
+  <path fill="#808080" d="M10 17h27v20H10z"/>
+  <path fill="#008080" d="M11 18h26v19H11z"/>
+  <!-- Palette -->
+  <path fill="#000" d="M27 2h11v1h3v1h2v2h2v3h1v9h-1v3h-2v2h-3v1h-6v-1h-2v-6h-1v-2h-6v-1h-2v-2h-1V8h1V6h1V4h3z"/>
+  <path fill="#ffe070" d="M27 3h11v1h3v2h2v3h2v8h-1v3h-2v2h-3v1h-4v-1h-2v-6h-1v-2h-7v-1h-2V8h1V6h1V4h2z"/>
+  <path fill="#fff6c8" d="M27 3h11v1H27zM25 4h2v2h-2zM24 6h1v2h-1zM23 8h1v4h-1z"/>
+  <path fill="#d02020" d="M26 7h4v3h-4z"/>
+  <path fill="#2040d0" d="M33 5h4v3h-4z"/>
+  <path fill="#209040" d="M39 9h4v3h-4z"/>
+  <path fill="#a020a0" d="M38 15h4v3h-4z"/>
+  <!-- Letter A -->
+  <path fill="#000" d="M12 20h9l9 26H20l-2-6h-5l-2 6H2z"/>
+  <path fill="#d02020" d="M13 21h7l8.500 24H21l-2-6h-7l-2 6H4z"/>
+  <path fill="#000" d="M16 25l3.500 10h-7z"/>
+  <path fill="#008080" d="M16 28l2 6h-4z"/>
+</svg>

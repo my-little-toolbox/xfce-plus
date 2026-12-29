@@ -1,0 +1,36 @@
+#!/bin/sh
+# Entry point of the AppImage: starts xfce-plus with fallbacks for the libraries
+# missing from the system. Those of the system come first: they go with its
+# graphics drivers and its desktop.
+here=$(dirname -- "$(readlink -f -- "$0")")
+
+case "$(uname -m)" in
+    x86_64) abi=x86-64 ;;
+    aarch64) abi=AArch64 ;;
+esac
+# Often outside of the PATH of users. Without it, every fallback is used.
+known=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -F "$abi")
+
+fallback=
+for dir in "$here"/usr/lib/fallback/*; do
+    for lib in "$dir"/*; do
+        case "$known" in
+            *"${lib##*/} ("*) ;;
+            *)
+                fallback="$fallback${fallback:+:}$dir"
+                break
+                ;;
+        esac
+    done
+done
+# Programs started by xfce-plus also see it, harmlessly: it only holds libraries
+# missing from the system.
+if [ -n "$fallback" ]; then
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$fallback"
+    export LD_LIBRARY_PATH
+fi
+
+# Set by the AppImage runtime; zsh would rename every command after it.
+unset ARGV0
+
+exec "$here/usr/bin/xfce-plus" "$@"
