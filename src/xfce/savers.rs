@@ -20,8 +20,9 @@ use xfce_plus::saver::{Kind, Program};
 
 const PROGRAM: &str = "xfce-plus-saver";
 const FOLDER: &str = "screen-savers";
-/// Extension of folders of pictures.
+/// Extensions of folders, and of all the files in them.
 const SLIDES: &str = "slides";
+const SHAPES: &str = "shapes";
 /// Starts the name of our launchers.
 const PREFIX: &str = "xfce-plus-";
 /// Starts the names shown in the lists, to find them easily.
@@ -60,6 +61,7 @@ fn format(kind: Kind) -> (&'static str, &'static str) {
         Kind::Lens => ("picture", "--lens "),
         Kind::Tiles => ("picture", "--tiles "),
         Kind::Slides => (SLIDES, "--slides "),
+        Kind::Shapes => (SHAPES, "--shapes "),
         Kind::Original => ("original", "--original "),
     }
 }
@@ -221,11 +223,11 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
     {
         let (extension, option) = format(program.kind);
         let file = folder.join(format!("{slug}.{extension}"));
-        if program.kind == Kind::Slides {
+        if matches!(program.kind, Kind::Slides | Kind::Shapes) {
             std::fs::create_dir_all(&file).map_err(text)?;
-            for (index, picture) in program.files.iter().enumerate() {
+            for (index, content) in program.files.iter().enumerate() {
                 let path = file.join(format!("{index:03}.picture"));
-                write(&path, picture, 0o644).map_err(text)?;
+                write(&path, content, 0o644).map_err(text)?;
             }
         } else if let [content] = program.files.as_slice() {
             write(&file, content, 0o644).map_err(text)?;
@@ -414,7 +416,7 @@ fn remove_copies(folder: &Path) -> io::Result<()> {
             let path = file.path();
             match path.extension().and_then(OsStr::to_str) {
                 Some("dll" | "picture" | "original") => ignore_missing(std::fs::remove_file(path))?,
-                Some(SLIDES) if file.file_type()?.is_dir() => remove_copies(&path)?,
+                Some(SLIDES | SHAPES) if file.file_type()?.is_dir() => remove_copies(&path)?,
                 _ => {}
             }
         }
@@ -465,6 +467,7 @@ mod tests {
             "data/screen-savers/b.picture",
             "data/screen-savers/c.slides/000.picture",
             "data/screen-savers/d.original",
+            "data/screen-savers/e.shapes/000.picture",
             "data/wallpaper-1.jpg",
         ];
         for file in files {

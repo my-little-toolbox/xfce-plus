@@ -19,7 +19,7 @@ use xfce_plus::saver::{Kind, Player, Program, Rect};
 const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] \
                      \
                      (FILE.dll | --blocks PICTURE | --lens PICTURE | --tiles PICTURE | \
-                     --slides FOLDER | \
+                     --slides FOLDER | --shapes FOLDER | \
                      --original FILE.scr)";
 
 struct Options {
@@ -51,6 +51,7 @@ fn options() -> Option<Options> {
             Some("--lens") => kind = Kind::Lens,
             Some("--tiles") => kind = Kind::Tiles,
             Some("--slides") => kind = Kind::Slides,
+            Some("--shapes") => kind = Kind::Shapes,
             Some("--original") => kind = Kind::Original,
             Some("-window-id" | "--window-id") => {
                 window = Some(window_id(arguments.next()?.to_str()?)?);
@@ -140,7 +141,7 @@ impl Screen {
 
 /// The file, or those of the folder in the order of their names.
 fn read(options: &Options) -> std::io::Result<Vec<Vec<u8>>> {
-    if options.kind != Kind::Slides {
+    if !matches!(options.kind, Kind::Slides | Kind::Shapes) {
         return Ok(vec![std::fs::read(&options.file)?]);
     }
     let mut files = std::fs::read_dir(&options.file)?

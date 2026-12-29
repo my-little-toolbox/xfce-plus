@@ -6,6 +6,7 @@ mod engine;
 mod explode;
 mod lens;
 mod original;
+mod shapes;
 mod slides;
 mod sprites;
 mod tiles;
@@ -18,6 +19,7 @@ use dll::Scene;
 use engine::Engine;
 use lens::Lens;
 use original::{Original, Resources};
+use shapes::Shapes;
 use slides::Slides;
 use sprites::Sprites;
 use tiles::Tiles;
@@ -31,6 +33,8 @@ const FILTER: FilterType = FilterType::Triangle;
 /// Height of the screens these screen savers were made for.
 const ORIGINAL_HEIGHT: u32 = 600;
 const ORIGINAL_WIDTH: u32 = 800;
+/// Shapes take too long to draw above this.
+const MAX_SHAPES_HEIGHT: u32 = 1080;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rect {
@@ -100,6 +104,17 @@ fn color(pixel: image::Rgb<u8>) -> u32 {
     u32::from_be_bytes([0, red, green, blue])
 }
 
+/// Fills a screen like the wallpaper: the picture is cut if needed.
+fn fill(picture: &image::DynamicImage, size: [i32; 2]) -> Vec<u32> {
+    let [width, height] = size.map(|length| length as u32);
+    picture
+        .resize_to_fill(width, height, FILTER)
+        .into_rgb8()
+        .pixels()
+        .map(|&pixel| color(pixel))
+        .collect()
+}
+
 /// What a screen saver does with its files.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -113,11 +128,14 @@ pub enum Kind {
     Tiles,
     /// The files are pictures, shown one after the other.
     Slides,
+    /// The first file is a scene, that refers to the others.
+    Shapes,
     /// The file is the original program, that holds its own pictures.
     Original,
 }
 
-/// A screen saver and its files: a single one, except for `Kind::Slides`.
+/// A screen saver and its files: a single one, except for `Kind::Slides` and
+/// `Kind::Shapes`.
 #[derive(Clone)]
 pub struct Program {
     pub kind: Kind,
@@ -139,6 +157,8 @@ impl Program {
             Some(Kind::Tiles)
         } else if holds("Screen Saver using DirectAnimation") {
             Some(Kind::Slides)
+        } else if holds("Organic Art") {
+            Some(Kind::Shapes)
         } else {
             Resources::read(program).map(|_| Kind::Original)
         }
@@ -163,6 +183,11 @@ impl Program {
         Some((folder, names)).filter(|(_, names)| !names.is_empty())
     }
 
+    /// Names of the files that follow a scene.
+    pub fn scene_files(scene: &[u8]) -> Vec<String> {
+        shapes::references(scene)
+    }
+
     fn resources(&self) -> Result<Resources<'_>, String> {
         Resources::read(self.file()).ok_or_else(|| "unknown program".to_owned())
     }
@@ -177,6 +202,7 @@ impl Program {
             Kind::Scene => Scene::read(self.file()).map(drop).map_err(str::to_owned),
             Kind::Blocks | Kind::Lens | Kind::Tiles => self.picture().map(drop),
             Kind::Original => self.resources().map(drop),
+            Kind::Shapes => shapes::check(&self.files),
             // Decoding all of them would be slow.
             Kind::Slides if self.files.is_empty() => Err("no picture".to_owned()),
             Kind::Slides => self
@@ -201,6 +227,7 @@ impl Program {
                 Ok(Original::Peanuts | Original::WaterWaves) | Err(_) => 1,
                 Ok(_) => enlarged(),
             },
+            Kind::Shapes => height.div_ceil(MAX_SHAPES_HEIGHT).max(1),
             Kind::Blocks | Kind::Lens | Kind::Tiles | Kind::Slides => 1,
         }
     }
@@ -229,17 +256,12 @@ impl Program {
             self.check()?;
             return Ok(Player::Slides(Slides::new(self.files.clone(), size)));
         }
-        let [width, height] = size.map(|length| length as u32);
-        // Like the wallpaper: fills the screen, and is cut if needed.
-        let picture = self
-            .picture()?
-            .resize_to_fill(width, height, FILTER)
-            .into_rgb8()
-            .pixels()
-            .map(|&pixel| color(pixel))
-            .collect();
-        let zoom = (f64::from(width) / f64::from(ORIGINAL_WIDTH))
-            .min(f64::from(height) / f64::from(ORIGINAL_HEIGHT));
+        if self.kind == Kind::Shapes {
+            return Shapes::new(&self.files, size, seed).map(Player::Shapes);
+        }
+        let picture = fill(&self.picture()?, size);
+        let [width, height] = size.map(f64::from);
+        let zoom = (width / f64::from(ORIGINAL_WIDTH)).min(height / f64::from(ORIGINAL_HEIGHT));
         Ok(match self.kind {
             Kind::Blocks => Player::Blocks(Blocks::new(picture, size, zoom, seed)),
             Kind::Tiles => Player::Tiles(Tiles::new(picture, size, seed)),
@@ -253,6 +275,7 @@ pub enum Player {
     Scene(Engine),
     Blocks(Blocks),
     Lens(Lens),
+    Shapes(Shapes),
     Slides(Slides),
     Sprites(Sprites),
     Tiles(Tiles),
@@ -267,6 +290,7 @@ impl Player {
             Self::Scene(engine) => engine.update(now),
             Self::Blocks(blocks) => blocks.update(now),
             Self::Lens(lens) => lens.update(now),
+            Self::Shapes(shapes) => shapes.update(now),
             Self::Slides(slides) => slides.update(now),
             Self::Sprites(sprites) => sprites.update(now),
             Self::Tiles(tiles) => tiles.update(now),
@@ -280,6 +304,7 @@ impl Player {
             Self::Scene(engine) => engine.idle_time(),
             Self::Blocks(blocks) => blocks.idle_time(),
             Self::Lens(lens) => lens.idle_time(),
+            Self::Shapes(shapes) => shapes.idle_time(),
             Self::Slides(slides) => slides.idle_time(),
             Self::Sprites(sprites) => sprites.idle_time(),
             Self::Tiles(tiles) => tiles.idle_time(),
@@ -293,6 +318,7 @@ impl Player {
             Self::Scene(engine) => engine.draw(area),
             Self::Blocks(blocks) => blocks.draw(area),
             Self::Lens(lens) => lens.draw(area),
+            Self::Shapes(shapes) => shapes.draw(area),
             Self::Slides(slides) => slides.draw(area),
             Self::Sprites(sprites) => sprites.draw(area),
             Self::Tiles(tiles) => tiles.draw(area),
