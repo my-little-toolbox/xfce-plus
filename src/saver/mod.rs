@@ -5,7 +5,11 @@ mod dll;
 mod engine;
 mod explode;
 mod lens;
+mod original;
 mod slides;
+mod sprites;
+mod tiles;
+mod waves;
 
 use image::imageops::FilterType;
 
@@ -13,7 +17,14 @@ use blocks::Blocks;
 use dll::Scene;
 use engine::Engine;
 use lens::Lens;
+use original::{Original, Resources};
 use slides::Slides;
+use sprites::Sprites;
+use tiles::Tiles;
+use waves::Waves;
+
+/// Picture of the program of "Water Waves".
+const WATER: u32 = 131;
 
 const FILTER: FilterType = FilterType::Triangle;
 
@@ -98,8 +109,12 @@ pub enum Kind {
     Blocks,
     /// The file is a picture, seen through a glass sphere.
     Lens,
+    /// The file is a picture, whose pieces move.
+    Tiles,
     /// The files are pictures, shown one after the other.
     Slides,
+    /// The file is the original program, that holds its own pictures.
+    Original,
 }
 
 /// A screen saver and its files: a single one, except for `Kind::Slides`.
@@ -120,10 +135,12 @@ impl Program {
             Some(Kind::Blocks)
         } else if holds("Lens Screen Saver") {
             Some(Kind::Lens)
+        } else if holds("Screen Saver.Walkabout") {
+            Some(Kind::Tiles)
         } else if holds("Screen Saver using DirectAnimation") {
             Some(Kind::Slides)
         } else {
-            None
+            Resources::read(program).map(|_| Kind::Original)
         }
     }
 
@@ -146,6 +163,10 @@ impl Program {
         Some((folder, names)).filter(|(_, names)| !names.is_empty())
     }
 
+    fn resources(&self) -> Result<Resources<'_>, String> {
+        Resources::read(self.file()).ok_or_else(|| "unknown program".to_owned())
+    }
+
     fn file(&self) -> &[u8] {
         self.files.first().map_or(&[], Vec::as_slice)
     }
@@ -154,7 +175,8 @@ impl Program {
     pub fn check(&self) -> Result<(), String> {
         match self.kind {
             Kind::Scene => Scene::read(self.file()).map(drop).map_err(str::to_owned),
-            Kind::Blocks | Kind::Lens => self.picture().map(drop),
+            Kind::Blocks | Kind::Lens | Kind::Tiles => self.picture().map(drop),
+            Kind::Original => self.resources().map(drop),
             // Decoding all of them would be slow.
             Kind::Slides if self.files.is_empty() => Err("no picture".to_owned()),
             Kind::Slides => self
@@ -172,9 +194,14 @@ impl Program {
     /// How many times pixels are enlarged on a screen of this height. Pictures
     /// that fill the screen do not need it.
     pub fn scale(&self, height: u32) -> u32 {
+        let enlarged = || ((height + ORIGINAL_HEIGHT / 2) / ORIGINAL_HEIGHT).max(1);
         match self.kind {
-            Kind::Scene => ((height + ORIGINAL_HEIGHT / 2) / ORIGINAL_HEIGHT).max(1),
-            Kind::Blocks | Kind::Lens | Kind::Slides => 1,
+            Kind::Scene => enlarged(),
+            Kind::Original => match self.resources().map(|resources| resources.original) {
+                Ok(Original::Peanuts | Original::WaterWaves) | Err(_) => 1,
+                Ok(_) => enlarged(),
+            },
+            Kind::Blocks | Kind::Lens | Kind::Tiles | Kind::Slides => 1,
         }
     }
 
@@ -184,6 +211,20 @@ impl Program {
             return Ok(Player::Scene(Engine::new(scene, size, seed)));
         }
         let size = size.map(|length| length.max(1));
+        if self.kind == Kind::Original {
+            let resources = self.resources()?;
+            return match resources.original {
+                Original::Peanuts => Slides::peanuts(&resources, size).map(Player::Slides),
+                Original::WaterWaves => {
+                    let picture = resources.image(WATER)?;
+                    if picture.width().min(picture.height()) < Waves::MIN_SIDE {
+                        return Err("the picture is too small".to_owned());
+                    }
+                    Ok(Player::Waves(Waves::new(&picture, size)))
+                }
+                _ => Sprites::new(&resources, size, seed).map(Player::Sprites),
+            };
+        }
         if self.kind == Kind::Slides {
             self.check()?;
             return Ok(Player::Slides(Slides::new(self.files.clone(), size)));
@@ -199,10 +240,10 @@ impl Program {
             .collect();
         let zoom = (f64::from(width) / f64::from(ORIGINAL_WIDTH))
             .min(f64::from(height) / f64::from(ORIGINAL_HEIGHT));
-        Ok(if self.kind == Kind::Blocks {
-            Player::Blocks(Blocks::new(picture, size, zoom, seed))
-        } else {
-            Player::Lens(Lens::new(picture, size, zoom, seed))
+        Ok(match self.kind {
+            Kind::Blocks => Player::Blocks(Blocks::new(picture, size, zoom, seed)),
+            Kind::Tiles => Player::Tiles(Tiles::new(picture, size, seed)),
+            _ => Player::Lens(Lens::new(picture, size, zoom, seed)),
         })
     }
 }
@@ -213,6 +254,9 @@ pub enum Player {
     Blocks(Blocks),
     Lens(Lens),
     Slides(Slides),
+    Sprites(Sprites),
+    Tiles(Tiles),
+    Waves(Waves),
 }
 
 impl Player {
@@ -224,6 +268,9 @@ impl Player {
             Self::Blocks(blocks) => blocks.update(now),
             Self::Lens(lens) => lens.update(now),
             Self::Slides(slides) => slides.update(now),
+            Self::Sprites(sprites) => sprites.update(now),
+            Self::Tiles(tiles) => tiles.update(now),
+            Self::Waves(waves) => waves.update(now),
         }
     }
 
@@ -234,6 +281,9 @@ impl Player {
             Self::Blocks(blocks) => blocks.idle_time(),
             Self::Lens(lens) => lens.idle_time(),
             Self::Slides(slides) => slides.idle_time(),
+            Self::Sprites(sprites) => sprites.idle_time(),
+            Self::Tiles(tiles) => tiles.idle_time(),
+            Self::Waves(waves) => waves.idle_time(),
         }
     }
 
@@ -244,6 +294,9 @@ impl Player {
             Self::Blocks(blocks) => blocks.draw(area),
             Self::Lens(lens) => lens.draw(area),
             Self::Slides(slides) => slides.draw(area),
+            Self::Sprites(sprites) => sprites.draw(area),
+            Self::Tiles(tiles) => tiles.draw(area),
+            Self::Waves(waves) => waves.draw(area),
         }
     }
 }
@@ -261,6 +314,7 @@ mod tests {
         let effect = |text: &str| Program::effect(&program(text));
         assert_eq!(effect("Blocks Screen Saver"), Some(Kind::Blocks));
         assert_eq!(effect("Lens Screen Saver"), Some(Kind::Lens));
+        assert_eq!(effect("Screen Saver.Walkabout"), Some(Kind::Tiles));
         assert_eq!(
             effect("Fashion Screen Saver using DirectAnimation"),
             Some(Kind::Slides)

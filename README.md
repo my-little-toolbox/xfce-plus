@@ -124,11 +124,15 @@ themes are played by `xfce-plus-saver`, written from scratch:
 - "Lens", in Science and The 60's USA: a glass sphere bounces in front of the
   wallpaper of the theme;
 - Corbis Photography, Fashion, Horror Channel and World Traveler: the pictures of
-  the theme follow each other, every 20 seconds.
+  the theme follow each other, every 20 seconds;
+- Cathy, Doonesbury, FoxTrot, Garfield, Peanuts, PhotoDisc and Windows 98 (high
+  color): it only reads the pictures in the `.scr` itself;
+- Cityscape: pieces of the wallpaper of the theme leave their places and move as
+  tents, prisms and cubes.
 
-The originals of "Blocks" and "Lens" could also change the current screen. All but
-the first ones had options: only the default ones are there. None of these screen savers has sound
-yet. For the other themes, the box is disabled and the preview shows a star field.
+The originals of "Blocks" and "Lens" could also change the current screen, and the
+one of Cityscape always does. All but the first ones had options: only the
+default ones are there. None of these screen savers has sound yet. For the other themes, the box is disabled and the preview shows a star field.
 
 Applying one adds all those of the library to the list of the screen saver of the
 desktop, with names that start with "XFCE Plus!", and selects the one of the
