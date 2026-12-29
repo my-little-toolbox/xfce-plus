@@ -41,10 +41,9 @@ before the first change, saved in `~/.local/share/xfce-plus/restore.sh`. A
 setting that still refers to a deleted file goes back to the default of the
 system. The themes in `~/.config/xfce-plus` are kept.
 
-The GTK theme is built from `assets/gtk-theme`, a template derived from the
-"Redmond97 SE" themes, under the GNU GPL version 3 (see
-`assets/gtk-theme/text/LICENSE`). Distributing this application must therefore
-respect the GPL.
+The GTK and xfwm4 theme is built from `assets/gtk-theme`, a template derived from
+[Redmond97 SE](https://codeberg.org/Sliver_X/Redmond97-SE): see
+[Credits](#credits) and [License](#license).
 
 Known limits:
 
@@ -148,7 +147,58 @@ To publish a version, set it in `Cargo.toml`, commit, then push the tag of the
 same number (`v0.1.0`): the Release workflow builds the AppImage and publishes it
 on GitHub.
 
+## Credits
+
+The look of the desktop relies heavily on
+[**Redmond97 SE**](https://codeberg.org/Sliver_X/Redmond97-SE), by Sliver X and
+contributors: the template in `assets/gtk-theme` (GTK 2, 3 and 4 styles, pictures
+of the widgets, xfwm4 window borders) is a modified copy of its sources.
+
+Redmond97 SE credits in turn, for the themes:
+
+- [Redmond97](https://github.com/matthewmx86/Redmond97) by matthewmx86, the
+  original GTK 2, GTK 3 and xfwm4 theme that it is a fork of;
+- [Greymond](https://github.com/parhelion22/xfce-theme-greymond) by parhelion22,
+  for parts of the GTK 4 style;
+- Gymnasiast, jpalaciosdev and Dejweed, for fixes and code.
+
+These three projects are published under the GNU GPL version 3.
+
+Changes made here to the files of Redmond97 SE, since December 2026:
+
+- colors replaced with placeholders, filled in from the applied theme;
+- pictures converted to a palette, so that they can be recolored;
+- title bars redrawn with the gradient of the applied theme;
+- styles adjusted, notably for menus, combo boxes, entries, window decorations
+  and XFCE components.
+
+This is not an official version of Redmond97 SE: please report problems with
+XFCE Plus! here, not to the authors above.
+
 ## License
 
-GNU GPL version 3 (see `LICENSE`). The licenses of the dependencies are in the
-AppImage, in `usr/share/licenses`.
+Copyright (C) 2026 Damien Martin, for XFCE Plus!. The files derived from
+Redmond97 SE remain under the copyright of their respective authors.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License in [`LICENSE`](LICENSE)
+for more details.
+
+This license follows from that of Redmond97 SE, whose files are built into the
+program. The generated theme, `~/.themes/xfce-plus`, is derived from them too: it
+comes with a copy of the GPL, which applies if you share it.
+
+The source code of each release is the tag of the same number in
+[this repository](https://github.com/my-little-toolbox/xfce-plus). The licenses
+of the dependencies are in the AppImage, in `usr/share/licenses`.
+
+## Trademarks
+
+XFCE Plus! is an independent project, neither affiliated with nor endorsed by
+Microsoft or the Xfce project. Microsoft and Windows are trademarks of the
+Microsoft group of companies. Other names belong to their respective owners.
