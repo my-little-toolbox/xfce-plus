@@ -104,6 +104,7 @@ pub fn current(name: &str) -> Theme {
             })
             .collect(),
         sounds: vec![None; SOUND_EVENTS.len()],
+        screen_saver: None,
         warnings: Vec::new(),
     }
 }

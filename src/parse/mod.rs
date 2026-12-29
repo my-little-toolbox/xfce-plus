@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use eframe::egui::{Color32, ColorImage};
 use image::RgbaImage;
+use xfce_plus::saver::{Kind, Program};
 
 use crate::art::{self, mix};
 use crate::demo::{self, CLASSIC};
@@ -126,7 +127,36 @@ pub fn load(path: &Path, name: &str) -> Result<Theme, String> {
     }
 
     theme.sounds = sound_files(&ini);
+    theme.screen_saver = read_screen_saver(&mut files, &ini);
     Ok(theme)
+}
+
+/// Screen saver of a theme, if it is one that can be played. The program itself is
+/// the same in many themes: all the content is in a library of the same name.
+/// Others change what is on the screen: they are given the wallpaper.
+fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Program> {
+    let file = ini.file("boot", "SCRNSAVE.EXE")?;
+    let (name, _) = file.rsplit_once('.')?;
+    let program = match files.read(&format!("{name}.dll")) {
+        Ok(data) => Program {
+            kind: Kind::Scene,
+            data,
+        },
+        Err(_) => {
+            let wallpaper = ini.file(r"Control Panel\Desktop", "Wallpaper")?;
+            Program {
+                kind: Program::effect(&files.read(&file).ok()?)?,
+                data: files.read(&wallpaper_image(&wallpaper)).ok()?,
+            }
+        }
+    };
+    program.check().is_ok().then_some(program)
+}
+
+pub fn screen_saver(theme: &Path) -> Option<Program> {
+    let mut files = Source::open(theme).ok()?;
+    let ini = Ini::parse(&files.read_theme().ok()?);
+    read_screen_saver(&mut files, &ini)
 }
 
 fn sound_files(ini: &Ini) -> Vec<Option<String>> {

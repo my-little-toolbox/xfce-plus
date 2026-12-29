@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use eframe::egui::{Color32, ColorImage};
+use xfce_plus::saver::Program;
 
 /// `[Control Panel\Colors]`
 #[derive(Clone, Copy, PartialEq)]
@@ -195,6 +196,8 @@ pub struct Theme {
     pub pointers: Vec<Pointer>,
     /// Files inside the theme, in `SOUND_EVENTS` order. `None` when the event is silent.
     pub sounds: Vec<Option<String>>,
+    /// If it is one that can be played.
+    pub screen_saver: Option<Program>,
     /// Parts that could not be loaded.
     pub warnings: Vec<String>,
 }

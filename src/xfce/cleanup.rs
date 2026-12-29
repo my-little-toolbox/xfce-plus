@@ -10,7 +10,7 @@ use super::settings::{self, Setting};
 use super::{
     ALIAS_SUFFIX, DESKTOP, GTK_THEME, ICON_THEME, NAME, POINTER_THEME, POINTERS_NAME, RELOAD_DELAY,
     SCRIPT, SOUND_THEME, STATE, WINDOW_THEME, autostart, data_directory, home, in_background, poll,
-    pulse, sounds, user_data,
+    pulse, savers, sounds, user_data,
 };
 
 const THEMES: [(Setting, &str); 5] = [
@@ -51,10 +51,13 @@ fn clean() -> Result<(), String> {
     for hook in hooks {
         remove_file(&hook).map_err(text)?;
     }
+    savers::remove().map_err(text)?;
+    savers::remove_saved(&data).map_err(text)?;
     remove_data(&data).map_err(text)?;
     // Without a sound server, there is nothing to forget.
     let _ = pulse::forget_samples(sounds::event_names());
-    Ok(())
+    // Last: the rest is removed even if the password is refused.
+    savers::remove_program()
 }
 
 /// Resets to the defaults of the system the settings that still refer to our
@@ -65,6 +68,10 @@ fn forget_our_files(data: &Path) -> Result<(), String> {
         {
             settings::reset(setting)?;
         }
+    }
+    if savers::is_selected() {
+        settings::reset(savers::LIST)?;
+        settings::reset(savers::MODE)?;
     }
     for backdrop in settings::backdrops(&[]) {
         let property = format!("{backdrop}/last-image");

@@ -5,6 +5,7 @@ edition = "2024"
 description = "Windows 95/98 desktop themes for XFCE"
 license = "GPL-3.0-only"
 repository = "https://github.com/my-little-toolbox/xfce-plus"
+default-run = "xfce-plus"
 
 [dependencies]
 cab = "0.6.0"
@@ -20,6 +21,8 @@ include_dir = "0.7"
 serde = { version = "1", features = ["derive"] }
 symphonia = { version = "0.6.1", default-features = false, features = ["wav", "adpcm", "pcm"] }
 toml = "0.9"
+# Draws the screen savers in the window of the screen locker.
+x11rb = "0.13.2"
 
 [profile.release]
 strip = true

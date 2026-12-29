@@ -10,8 +10,9 @@ A replica of the Windows 98 "Desktop Themes" control panel, for XFCE on X11.
 
 The interface and the preview work. OK and Apply set the **colors** (GTK 2/3
 widgets, window borders and title bars), the **wallpaper**, the **icons**, the
-**mouse pointers** and the **sounds**. Sounds can be heard in the "Pointers, Sounds, etc..." window, through
-`pw-play` (PipeWire) or `paplay` (PulseAudio). The other settings (screen saver, fonts, sizes)
+**mouse pointers**, the **sounds** and, for some themes, the **screen saver**
+(see [Screen savers](#screen-savers)). Sounds can be heard in the "Pointers, Sounds, etc..." window, through
+`pw-play` (PipeWire) or `paplay` (PulseAudio). The other settings (fonts, sizes)
 are disabled, and neither Save As, Delete nor "Other..." work yet. The "Current
 XFCE settings" entry only knows the colors, if they were set by this
 application.
@@ -31,7 +32,12 @@ Running programs follow without a restart:
   in `/Gtk/Modules`. The package `libcanberra-gtk3-module` must be installed;
 - `~/.config/autostart/xfce-plus-login.desktop` and `xfce-plus-logout.desktop`:
   sounds of the start and end of the session;
-- `~/.local/share/xfce-plus`: copy of the wallpaper, shown on every monitor.
+- `~/.local/share/xfce-plus`: copy of the wallpaper, shown on every monitor, and
+  of the screen savers with the program that plays them;
+- `~/.local/share/applications/screensavers/xfce-plus-*.desktop`: entries of the
+  screen savers in the list of xfce4-screensaver;
+- `/usr/libexec/xfce4-screensaver/xfce-plus-saver` (the folder depends on the
+  system): the same program, where xfce4-screensaver accepts to run it.
 
 Folders of these names not created by this application are never replaced.
 
@@ -95,9 +101,6 @@ Put themes in `~/.config/xfce-plus`; they are listed at startup:
   optional `Fonts` folder inside holds the fonts of the theme;
 - or a `.themepack` file.
 
-Screen savers (`.scr`) are Windows programs: they may be kept in the folder of
-their theme but are neither run nor read.
-
 Themes are only read, in memory. Original themes may be protected by copyright:
 none is distributed here.
 
@@ -108,12 +111,41 @@ Packs made for Windows 7 all carry the same default Aero colors and fonts. The
 preview replaces them with the classic gray palette, tinted with the window
 color of the pack.
 
+## Screen savers
+
+Screen savers (`.scr`) are Windows programs, and are never run. Those of these
+Plus! 95 themes are played by `xfce-plus-saver`, written from scratch:
+
+- Baseball, Dangerous Creatures, Inside your Computer, Jungle, Leonardo da Vinci,
+  Mystery, Nature, Space, Sports, The Golden Era, Travel and Underwater: it only
+  reads the pictures and movements in the `.dll` of the same name;
+- "Blocks", in Windows 95, More Windows 95, Windows 98 and More Windows: cubes
+  that show the wallpaper of the theme pile up;
+- "Lens", in Science and The 60's USA: a glass sphere bounces in front of the
+  wallpaper of the theme.
+
+The originals of the last two could also change the current screen, and had
+options: only the default ones are there. None of these screen savers has sound
+yet. For the other themes, the box is disabled and the preview shows a star field.
+
+Applying one adds all those of the library to the list of the screen saver of the
+desktop, with names that start with "XFCE Plus!", and selects the one of the
+theme. The delay and the lock are left alone. Another one can then be picked in
+the settings of:
+
+- **xfce4-screensaver**. It only runs programs of a few system folders, so the
+  password of an administrator is asked (`pkexec`) to install `xfce-plus-saver`,
+  again when a new version changes it, and to delete it in "Clean Up...";
+- **XScreenSaver**, if it is running. `~/.xscreensaver` is changed, and put back
+  by "Clean Up...".
+
 ## Code
 
 - `src/app.rs`: main window
 - `src/ui/`: Windows 98 controls, text rendering, preview and dialogs
 - `src/parse/`: `.themepack` and `.theme` files, metrics, icons and pointers
 - `src/xfce/`: generated GTK theme and XFCE settings
+- `src/saver/`, `src/bin/xfce-plus-saver.rs`: player of the screen savers
 - `src/register.rs`: adds the AppImage to the menu and settings of XFCE
 - `src/library.rs`: list of installed themes and background loading
 - `src/demo.rs`, `src/art.rs`: generated content
