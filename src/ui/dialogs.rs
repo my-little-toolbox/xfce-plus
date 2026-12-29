@@ -8,6 +8,7 @@ use eframe::egui::{
     Ui, Vec2, ViewportBuilder, ViewportId, X11WindowType,
 };
 use xfce_plus::saver::{self, Player, Program};
+use xfce_plus::sound::Playing;
 
 use super::widgets::{
     Skin, button, fill, label, label_width, list_box, sunken_frame, tabs, take_default_action,
@@ -16,8 +17,7 @@ use super::widgets::{
 use super::{preview::Textures, rect_at};
 use crate::demo::noise;
 use crate::i18n::Strings;
-use crate::parse::base_name;
-use crate::sound::Playing;
+use crate::parse::{self, base_name};
 use crate::theme::{Pointer, Theme};
 
 const LINE_HEIGHT: f32 = 13.0;
@@ -236,9 +236,10 @@ impl Details {
             if let Some((path, file)) = sound
                 && pressed
             {
-                // Stops the previous one first: both use the same copy.
+                // Stops the previous one first.
                 self.playing = None;
-                match Playing::start(path, file) {
+                let sound = parse::file(path, file).map_err(|error| format!("{file}: {error}"));
+                match sound.and_then(Playing::start) {
                     Ok(playing) => self.playing = Some(playing),
                     Err(error) => self.error = Some(error),
                 }
@@ -302,14 +303,18 @@ pub struct ScreenSaver {
     started: f64,
     program: Option<Program>,
     playing: Option<PlayedScene>,
+    has_sound: bool,
+    sound: Option<Playing>,
 }
 
 impl ScreenSaver {
-    pub fn new(ctx: &egui::Context, program: Option<Program>) -> Self {
+    pub fn new(ctx: &egui::Context, program: Option<Program>, has_sound: bool) -> Self {
         Self {
             started: ctx.input(|input| input.time),
             program,
             playing: None,
+            has_sound,
+            sound: None,
         }
     }
 
@@ -375,6 +380,12 @@ impl ScreenSaver {
         let mut changes = playing.player.update(now);
         if now == 0 {
             changes = vec![whole];
+        }
+        if let Some(sound) = playing.player.take_sound()
+            && self.has_sound
+        {
+            self.sound = None;
+            self.sound = Playing::start(sound.to_vec()).ok();
         }
         for area in changes.iter().filter_map(|area| area.intersect(whole)) {
             let picture = playing.player.draw(area).into_iter().map(|pixel| {

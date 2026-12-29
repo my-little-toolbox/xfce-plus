@@ -2,9 +2,11 @@
 //! xfce4-screensaver. Nothing of the original programs is run.
 
 use std::error::Error;
+use std::fs::File;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
+use rustix::fs::{FlockOperation, flock};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -15,9 +17,9 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use xfce_plus::saver::{Kind, Player, Program, Rect};
+use xfce_plus::sound::{Playing, runtime_directory, to_pcm};
 
-const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] \
-                     \
+const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] [--sound] \
                      (FILE.dll | --blocks PICTURE | --lens PICTURE | --tiles PICTURE | \
                      --slides FOLDER | --shapes FOLDER | \
                      --original FILE.scr)";
@@ -26,6 +28,7 @@ struct Options {
     window: Option<Window>,
     root: bool,
     scale: Option<u32>,
+    sound: bool,
     kind: Kind,
     file: PathBuf,
 }
@@ -43,10 +46,12 @@ fn options() -> Option<Options> {
         .ok()
         .and_then(|id| window_id(&id));
     let (mut root, mut scale, mut file) = (false, None, None);
+    let mut sound = false;
     let mut kind = Kind::Scene;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("-root" | "--root") => root = true,
+            Some("--sound") => sound = true,
             Some("--blocks") => kind = Kind::Blocks,
             Some("--lens") => kind = Kind::Lens,
             Some("--tiles") => kind = Kind::Tiles,
@@ -70,9 +75,37 @@ fn options() -> Option<Options> {
         window,
         root,
         scale,
+        sound,
         kind,
         file: file?,
     })
+}
+
+/// Plays one sound at a time.
+struct Speaker {
+    /// Shared with the screen savers of the other monitors: only one is heard.
+    lock: File,
+    playing: Option<Playing>,
+}
+
+impl Speaker {
+    fn new() -> std::io::Result<Self> {
+        let path = runtime_directory().join("xfce-plus-saver.lock");
+        Ok(Self {
+            lock: File::create(path)?,
+            playing: None,
+        })
+    }
+
+    fn play(&mut self, sound: &[u8]) -> Result<(), String> {
+        // It is free again when the program that holds it ends.
+        if flock(&self.lock, FlockOperation::NonBlockingLockExclusive).is_err() {
+            return Ok(());
+        }
+        self.playing = None;
+        self.playing = Some(Playing::start(to_pcm(sound.to_vec())?)?);
+        Ok(())
+    }
 }
 
 struct Screen {
@@ -131,6 +164,11 @@ impl Screen {
             y += height as i32;
         }
         Ok(())
+    }
+
+    /// Whether this is the small picture of a settings window, which is silent.
+    fn is_preview(&self) -> bool {
+        self.size[0] < 640 || self.size[1] < 480
     }
 
     /// The size of the scene: borders thinner than a pixel of it are covered.
@@ -195,6 +233,13 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         &CreateGCAux::new().foreground(screen.black_pixel),
     )?;
 
+    let mut speaker = None;
+    if options.sound {
+        match Speaker::new() {
+            Ok(new) => speaker = Some(new),
+            Err(error) => eprintln!("xfce-plus-saver: no sound: {error}"),
+        }
+    }
     let mut current: Option<(Screen, Player)> = None;
     let mut connection = Some(connection);
     let start = Instant::now();
@@ -254,6 +299,13 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         let (screen, player) = current.as_mut().ok_or("no screen")?;
         let whole = Rect::of_size(screen.scene_size());
         let mut changes = player.update(start.elapsed().as_millis() as u32 - started);
+        if let (Some(sound), Some(output)) = (player.take_sound(), &mut speaker)
+            && !screen.is_preview()
+            && let Err(error) = output.play(sound)
+        {
+            eprintln!("xfce-plus-saver: no sound: {error}");
+            speaker = None;
+        }
         while let Some(event) = screen.connection.poll_for_event()? {
             if matches!(event, Event::Expose(_)) {
                 changes = vec![whole];

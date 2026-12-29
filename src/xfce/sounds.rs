@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::sound;
+use xfce_plus::sound;
 
 type Files = Vec<(PathBuf, Vec<u8>)>;
 
@@ -155,5 +155,29 @@ mod tests {
     #[test]
     fn paths_are_quoted() {
         assert_eq!(quoted(Path::new("/a b/50%$")), r#""/a b/50%%\\$""#);
+    }
+
+    /// Writes the sounds of the installed themes in the folder
+    /// `XFCE_PLUS_SOUNDS`: as played by this application, and converted.
+    #[test]
+    #[ignore = "needs installed themes"]
+    fn export_sounds() {
+        let Some(output) = std::env::var_os("XFCE_PLUS_SOUNDS").map(std::path::PathBuf::from)
+        else {
+            return;
+        };
+        let directory = crate::library::directory().unwrap();
+        for (number, entry) in crate::library::scan(&directory).iter().enumerate() {
+            let Ok(theme) = crate::parse::load(&entry.path, &entry.name) else {
+                continue;
+            };
+            for file in theme.sounds.iter().flatten() {
+                let bytes = crate::parse::file(&entry.path, file).unwrap();
+                let pcm = sound::to_pcm(bytes.clone()).expect(file);
+                let name = format!("{number}-{}", crate::parse::base_name(file));
+                std::fs::write(output.join(&name), sound::repair(bytes)).unwrap();
+                std::fs::write(output.join(name + ".pcm"), pcm).unwrap();
+            }
+        }
     }
 }

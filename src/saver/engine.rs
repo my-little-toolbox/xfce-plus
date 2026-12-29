@@ -123,6 +123,8 @@ pub struct Engine {
     pictures: Vec<Option<Shown>>,
     now: u32,
     random: u32,
+    /// Name of the last sound that started.
+    sound: Option<u32>,
 }
 
 /// Moves a position given from an edge or from the center of the screen.
@@ -171,6 +173,7 @@ impl Engine {
             now: 0,
             // The scenery is always the same.
             random: 1,
+            sound: None,
         };
         for item in engine.scene.statics.clone() {
             if engine.fits(&item) {
@@ -725,14 +728,17 @@ impl Engine {
         if count > 0 {
             let number = live.frame.map_or(0, |frame| frame + 1) % count;
             let frame = &path.frames[number];
-            change = Some((number, frame.offset, frame.cel));
+            change = Some((number, frame.offset, frame.cel, frame.sound));
         }
         let live = &mut self.actors[index];
         live.next[live.path] = next;
-        let Some((number, offset, cel)) = change else {
+        let Some((number, offset, cel, sound)) = change else {
             return true;
         };
         live.frame = Some(number);
+        if self.scene.sounds.contains_key(&sound) {
+            self.sound = Some(sound);
+        }
         if let Some(picture) = self.picture(index) {
             picture.position[0] += offset[0];
             picture.position[1] += offset[1];
@@ -828,6 +834,12 @@ impl Engine {
             self.forget_removed();
         }
         changes
+    }
+
+    /// The last sound that started since the previous call.
+    pub fn take_sound(&mut self) -> Option<&[u8]> {
+        let name = self.sound.take()?;
+        self.scene.sounds.get(&name).map(Vec::as_slice)
     }
 
     /// How long nothing changes after an update, in milliseconds.

@@ -58,6 +58,7 @@ pub struct Strings {
     pub settings_group: String,
     pub settings_help: Vec<String>,
     pub categories: [String; crate::app::CATEGORY_COUNT],
+    pub screen_saver_sounds: String,
     pub rotate_monthly: String,
     pub ok: String,
     pub cancel: String,
@@ -148,6 +149,7 @@ mod tests {
                 &s.clean_up,
                 &s.screen_saver_button,
                 &s.pointers_sounds_button,
+                &s.screen_saver_sounds,
                 &s.rotate_monthly,
                 &s.apply,
             ];

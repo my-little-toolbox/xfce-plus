@@ -135,8 +135,15 @@ themes are played by `xfce-plus-saver`, written from scratch:
 
 The originals of "Blocks" and "Lens" could also change the current screen, and the
 one of Cityscape always does. All but the first ones had options: only the
-default ones are there. None of these screen savers has sound
-yet. For the other themes, the box is disabled and the preview shows a star field.
+default ones are there. For the other themes, the box is disabled and the preview
+shows a star field.
+
+Baseball, Dangerous Creatures, Garfield, Inside your Computer, Jungle, Mystery,
+Space, Sports, The Golden Era and Underwater have sounds. They are off unless "Play
+its sounds" is checked, which counts for all the screen savers that are installed
+and for the preview. They need `pw-play` or `paplay`, are also heard when the
+screen is locked, and come from a single monitor. The files of Leonardo da Vinci and
+Nature hold sounds that the originals never play.
 
 Applying one adds all those of the library to the list of the screen saver of the
 desktop, with names that start with "XFCE Plus!", and selects the one of the

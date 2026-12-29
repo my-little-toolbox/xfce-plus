@@ -2,7 +2,7 @@
 
 use image::{DynamicImage, RgbImage};
 
-use super::dll::Library;
+use super::dll::{Library, SOUND};
 
 /// Resource type of texts.
 const TEXTS: u32 = 6;
@@ -122,6 +122,13 @@ impl<'a> Resources<'a> {
         Ok(Picture::new(&image, frames, |index, _| {
             mask[index * 3] != 0
         }))
+    }
+
+    /// A WAVE file.
+    pub fn sound(&self, name: u32) -> Option<Vec<u8>> {
+        self.library
+            .resource(SOUND, name)
+            .map(|sound| sound.0.to_vec())
     }
 
     /// A color of a palette.

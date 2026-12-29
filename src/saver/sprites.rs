@@ -63,6 +63,11 @@ fn place(picture: &Picture, [left, top]: [i32; 2]) -> Rect {
 trait Scene {
     /// Moves everything, draws it, and tells which parts are drawn.
     fn step(&mut self, canvas: &mut Canvas, random: &mut Random) -> Vec<Rect>;
+
+    /// The sound that started since the previous call.
+    fn take_sound(&mut self) -> Option<&[u8]> {
+        None
+    }
 }
 
 struct Heart {
@@ -335,6 +340,9 @@ struct Garfield {
     jumps: [Jump; 2],
     places: [Option<Rect>; 2],
     steps: i32,
+    /// Played when one of them touches the ground.
+    sound: Option<Vec<u8>>,
+    landed: bool,
 }
 
 impl Garfield {
@@ -358,6 +366,8 @@ impl Garfield {
             jumps: [jump; 2],
             places: [None; 2],
             steps: 0,
+            sound: resources.sound(131),
+            landed: false,
         })
     }
 }
@@ -393,7 +403,9 @@ impl Scene for Garfield {
             self.lefts[index] -= Self::SPEED;
             let jump = self.jumps[index];
             let position = [self.lefts[index], jump.at(step)];
-            let frame = i32::from(step % jump.period == 0);
+            let lands = step % jump.period == 0;
+            self.landed |= lands;
+            let frame = i32::from(lands);
             canvas.paint(&self.pictures[index], frame, position);
             let place = place(&self.pictures[index], position);
             changes.extend(self.places[index].replace(place));
@@ -401,6 +413,12 @@ impl Scene for Garfield {
         }
         self.steps += 1;
         changes
+    }
+
+    fn take_sound(&mut self) -> Option<&[u8]> {
+        std::mem::take(&mut self.landed)
+            .then_some(self.sound.as_deref())
+            .flatten()
     }
 }
 
@@ -545,6 +563,10 @@ impl Sprites {
         (0..late).flat_map(|_| self.step()).collect()
     }
 
+    pub fn take_sound(&mut self) -> Option<&[u8]> {
+        self.scene.take_sound()
+    }
+
     pub fn idle_time(&self) -> u32 {
         STEP_TIME - self.now % STEP_TIME
     }
@@ -650,9 +672,41 @@ mod tests {
                 jumps: [jump; 2],
                 places: [None; 2],
                 steps: 0,
+                sound: None,
+                landed: false,
             },
             300,
         );
+    }
+
+    #[test]
+    fn landings_are_heard() {
+        let jump = Jump {
+            ground: 90,
+            height: 60,
+            period: 30,
+        };
+        let mut scene = Garfield {
+            pictures: [picture(60, 40, 2), picture(40, 40, 2)],
+            background: 7,
+            // Far enough to keep the same jumps.
+            lefts: [10_000; 2],
+            jumps: [jump; 2],
+            places: [None; 2],
+            steps: 0,
+            sound: Some(vec![1]),
+            landed: false,
+        };
+        let mut canvas = Canvas::new(SIZE, 0);
+        let heard: Vec<i32> = (0..150)
+            .filter(|_| {
+                scene.step(&mut canvas, &mut Random(5));
+                scene.take_sound().is_some()
+            })
+            .collect();
+        // Garfield every 30 steps, then Odie too, 80 steps later.
+        assert_eq!(heard, [0, 30, 60, 90, 110, 120, 140]);
+        assert!(scene.take_sound().is_none());
     }
 
     #[test]

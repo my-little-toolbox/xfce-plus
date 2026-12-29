@@ -1,17 +1,18 @@
 //! Plays the sounds of themes, with the player of the sound server.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
+use rustix::process::Signal;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error;
 use symphonia::core::formats::TrackType;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
-
-use crate::parse;
 
 /// Players of PipeWire and PulseAudio, with a short buffer: sounds must follow
 /// the click. Both decode the compressed formats that themes use, unlike
@@ -21,40 +22,32 @@ const PLAYERS: [[&str; 2]; 2] = [
     ["paplay", "--latency-msec=20"],
 ];
 
-/// A sound being played. It stops when dropped.
-pub struct Playing {
-    player: Child,
-    copy: PathBuf,
-}
+/// A sound being played. It stops when dropped, or with this program.
+pub struct Playing(Child);
 
 impl Playing {
-    /// Starts a sound of the theme found at `theme`.
-    pub fn start(theme: &Path, file: &str) -> Result<Self, String> {
-        let bytes = parse::file(theme, file).map_err(|error| format!("{file}: {error}"))?;
-        // Sounds may be inside a pack: players need a real file.
-        let directory =
-            std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
-        let copy = directory.join(format!("xfce-plus-{}.wav", std::process::id()));
-        let _ = std::fs::remove_file(&copy);
-        let player = OpenOptions::new()
+    /// Starts a WAVE file.
+    pub fn start(bytes: Vec<u8>) -> Result<Self, String> {
+        // Players need a real file, which does not have to keep its name.
+        let directory = runtime_directory();
+        let path = directory.join(format!("xfce-plus-{}.wav", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let file = OpenOptions::new()
+            .read(true)
             .write(true)
             .create_new(true)
-            .open(&copy)
-            .and_then(|mut output| output.write_all(&repair(bytes)))
-            .map_err(|error| format!("{}: {error}", copy.display()))
-            .and_then(|()| spawn(&PLAYERS, &copy));
-        match player {
-            Ok(player) => Ok(Self { player, copy }),
-            Err(error) => {
-                let _ = std::fs::remove_file(&copy);
-                Err(error)
-            }
-        }
+            .open(&path)
+            .and_then(|mut file| {
+                let written = file.write_all(&repair(bytes));
+                std::fs::remove_file(&path).and(written).map(|()| file)
+            })
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        spawn(&PLAYERS, &file).map(Self)
     }
 
     /// Whether the sound is over, or why it could not be played.
     pub fn poll(&mut self) -> Result<bool, String> {
-        match self.player.try_wait() {
+        match self.0.try_wait() {
             Ok(None) => Ok(false),
             Ok(Some(status)) if status.success() => Ok(true),
             Ok(Some(status)) => Err(status.to_string()),
@@ -65,15 +58,26 @@ impl Playing {
 
 impl Drop for Playing {
     fn drop(&mut self) {
-        let _ = self.player.kill();
-        let _ = self.player.wait();
-        let _ = std::fs::remove_file(&self.copy);
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
+}
+
+/// Where the sound server is, even if a screen locker does not tell it.
+pub fn runtime_directory() -> PathBuf {
+    let usual = || {
+        let user = std::fs::metadata("/proc/self").ok()?.uid();
+        Some(PathBuf::from(format!("/run/user/{user}"))).filter(|folder| folder.is_dir())
+    };
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .or_else(usual)
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 /// Corrects the block length of IMA ADPCM sounds in stereo. Some themes give the
 /// one of mono sounds, which Windows ignores but players refuse.
-fn repair(mut bytes: Vec<u8>) -> Vec<u8> {
+pub fn repair(mut bytes: Vec<u8>) -> Vec<u8> {
     const HEADER: usize = 12;
     const IMA_ADPCM: usize = 0x11;
     if !(bytes.starts_with(b"RIFF") && bytes.get(8..HEADER) == Some(b"WAVE")) {
@@ -172,15 +176,23 @@ pub fn player() -> &'static str {
 }
 
 /// Runs the first player that is installed.
-fn spawn(players: &[[&str; 2]], file: &Path) -> Result<Child, String> {
+fn spawn(players: &[[&str; 2]], file: &File) -> Result<Child, String> {
     for [player, latency] in players {
-        let child = Command::new(player)
+        let mut command = Command::new(player);
+        command
             .arg(latency)
-            .arg(file)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn();
-        match child {
+            .arg("/dev/stdin")
+            .env("XDG_RUNTIME_DIR", runtime_directory())
+            .stdin(file.try_clone().map_err(|error| error.to_string())?)
+            .stdout(Stdio::null());
+        // SAFETY: this only makes a system call.
+        unsafe {
+            command.pre_exec(|| {
+                rustix::process::set_parent_process_death_signal(Some(Signal::TERM))?;
+                Ok(())
+            });
+        }
+        match command.spawn() {
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             result => return result.map_err(|error| format!("{player}: {error}")),
         }
@@ -226,32 +238,9 @@ mod tests {
         assert!(to_pcm(b"not a sound".to_vec()).is_err());
     }
 
-    /// Writes the sounds of the installed themes in the folder
-    /// `XFCE_PLUS_SOUNDS`: as played by this application, and converted.
-    #[test]
-    #[ignore = "needs installed themes"]
-    fn export_sounds() {
-        let Some(output) = std::env::var_os("XFCE_PLUS_SOUNDS").map(PathBuf::from) else {
-            return;
-        };
-        let directory = crate::library::directory().unwrap();
-        for (number, entry) in crate::library::scan(&directory).iter().enumerate() {
-            let Ok(theme) = parse::load(&entry.path, &entry.name) else {
-                continue;
-            };
-            for file in theme.sounds.iter().flatten() {
-                let bytes = parse::file(&entry.path, file).unwrap();
-                let pcm = to_pcm(bytes.clone()).expect(file);
-                let name = format!("{number}-{}", parse::base_name(file));
-                std::fs::write(output.join(&name), repair(bytes)).unwrap();
-                std::fs::write(output.join(name + ".pcm"), pcm).unwrap();
-            }
-        }
-    }
-
     #[test]
     fn missing_players_are_skipped() {
-        let file = Path::new("/dev/null");
+        let file = &File::open("/dev/null").unwrap();
         assert!(spawn(&[["xfce-plus-no-such-player", ""]], file).is_err());
         let mut child = spawn(&[["xfce-plus-no-such-player", ""], ["true", ""]], file).unwrap();
         assert!(child.wait().unwrap().success());

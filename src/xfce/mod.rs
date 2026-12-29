@@ -59,6 +59,8 @@ const ZOOMED: &str = "5";
 #[derive(Clone, Copy)]
 pub struct Parts {
     pub screen_saver: bool,
+    /// Whether screen savers play their sounds.
+    pub saver_sounds: bool,
     pub sounds: bool,
     pub pointers: bool,
     pub wallpaper: bool,
@@ -359,9 +361,14 @@ fn apply(path: &Path, name: &str, colors: &Colors, parts: Parts) -> Result<(), S
     }
     // Last: the rest is applied even if the password is refused.
     if parts.screen_saver {
-        result = result.and(savers::apply(path, name));
+        result = result.and(savers::apply(path, name, parts.saver_sounds));
     }
     result
+}
+
+/// Whether the installed screen savers play their sounds.
+pub fn has_saver_sounds() -> bool {
+    savers::have_sounds()
 }
 
 /// Colors of the last applied theme, if XFCE still uses it.

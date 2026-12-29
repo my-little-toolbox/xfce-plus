@@ -25,6 +25,7 @@ categories = [
     "&Font names and styles",
     "Font and window si&zes",
 ]
+screen_saver_sounds = "Play its sou&nds"
 rotate_monthly = "R&otate theme monthly"
 
 ok = "OK"
