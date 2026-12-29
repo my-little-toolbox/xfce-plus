@@ -15,9 +15,7 @@ const PICTURE: u32 = 0x105;
 const PATH: u32 = 0x12c;
 const BITMAP: u32 = 2;
 
-const ACTOR_SIZE: u32 = 0x9e;
 const STATIC_SIZE: u32 = 0x54;
-const STEP_SIZE: u32 = 0x40;
 const MAX_ITEMS: i32 = 1000;
 const MAX_PICTURE: usize = 16 << 20;
 
@@ -294,13 +292,63 @@ impl<'a> Library<'a> {
     }
 }
 
-/// Decodes an uncompressed bitmap of 256 colors.
+/// Unpacks the rows of a compressed bitmap (`BI_RLE8`), of `row_size` bytes each.
+/// What the data skips has the color 0.
+fn unpack(data: &[u8], row_size: usize, height: usize) -> Option<Vec<u8>> {
+    const END_OF_ROW: u8 = 0;
+    const END: u8 = 1;
+    const MOVE: u8 = 2;
+    let size = row_size
+        .checked_mul(height)
+        .filter(|&size| size <= MAX_PICTURE)?;
+    let mut rows = vec![0; size];
+    let (mut x, mut y, mut at) = (0, 0, 0);
+    let mut put = |x: usize, y: usize, value| {
+        if x < row_size && y < height {
+            rows[y * row_size + x] = value;
+        }
+    };
+    // Some pictures lack the end mark.
+    while let Some(&[count, value]) = data.get(at..at + 2) {
+        at += 2;
+        match (count, value) {
+            (0, END_OF_ROW) => (x, y) = (0, y + 1),
+            (0, END) => break,
+            (0, MOVE) => {
+                let &[right, up] = data.get(at..at + 2)? else {
+                    return None;
+                };
+                at += 2;
+                x += usize::from(right);
+                y += usize::from(up);
+            }
+            (0, length) => {
+                let length = usize::from(length);
+                for &value in data.get(at..at + length)? {
+                    put(x, y, value);
+                    x += 1;
+                }
+                at += length.next_multiple_of(2);
+            }
+            (count, value) => {
+                for _ in 0..count {
+                    put(x, y, value);
+                    x += 1;
+                }
+            }
+        }
+    }
+    Some(rows)
+}
+
+/// Decodes a bitmap of 256 colors.
 fn decode(bitmap: &[u8], transparent: Option<u32>) -> Option<Sheet> {
     let bytes = Bytes(bitmap);
     let header = bytes.u32(0)?;
     let width = usize::try_from(bytes.i32(4)?).ok()?;
     let height = usize::try_from(bytes.i32(8)?).ok()?;
-    if bytes.u16(14)? != 8 || bytes.u32(16)? != 0 || width == 0 || height == 0 {
+    let compression = bytes.u32(16)?;
+    if bytes.u16(14)? != 8 || width == 0 || height == 0 {
         return None;
     }
     let colors = match bytes.u32(32)? {
@@ -312,6 +360,15 @@ fn decode(bitmap: &[u8], transparent: Option<u32>) -> Option<Sheet> {
         .collect::<Option<_>>()?;
     let rows = bytes.from(header + colors * 4)?.0;
     let row_size = width.next_multiple_of(4);
+    let unpacked;
+    let rows = match compression {
+        0 => rows,
+        1 => {
+            unpacked = unpack(rows, row_size, height)?;
+            &unpacked[..]
+        }
+        _ => return None,
+    };
     let mut pixels = Vec::new();
     for y in (0..height).rev() {
         let row = rows.get(y.checked_mul(row_size)?..)?.get(..width)?;
@@ -355,6 +412,34 @@ fn item(bytes: Bytes) -> Option<Item> {
     })
 }
 
+/// How the tables are laid out, which depends on the compiler.
+struct Layout {
+    /// Start of the code that reads the table of sequences, before its address.
+    sequence: [u8; 3],
+    /// Unused bytes that align the numbers after the first ones.
+    padding: u32,
+    actor_size: u32,
+    step_size: u32,
+}
+
+const LAYOUTS: [Layout; 2] = [
+    Layout {
+        // `mov eax, [eax * 8 + sequences]`
+        sequence: [0x8b, 0x04, 0xc5],
+        padding: 0,
+        actor_size: 0x9e,
+        step_size: 0x40,
+    },
+    // Baseball, Jungle, Space and Underwater.
+    Layout {
+        // `mov edx, [eax * 8 + sequences]`
+        sequence: [0x8b, 0x14, 0xc5],
+        padding: 2,
+        actor_size: 0xa0,
+        step_size: 0x44,
+    },
+];
+
 fn step(bytes: Bytes) -> Option<Step> {
     Some(Step {
         path: bytes.i16(2)?,
@@ -381,8 +466,6 @@ impl Scene {
     fn from_library(library: &Library) -> Option<Self> {
         /// Start of `Initialize`.
         const INITIALIZE: [u8; 10] = [0x56, 0xb9, 0x16, 0, 0, 0, 0x8b, 0x74, 0x24, 0x08];
-        /// `mov eax, [eax * 8 + sequences]`
-        const SEQUENCE: [u8; 3] = [0x8b, 0x04, 0xc5];
 
         let text = library.sections.first()?;
         let text = library.at(text.address)?.0.get(..text.size as usize)?;
@@ -399,20 +482,24 @@ impl Scene {
         };
         let table = |operand| library.pointed(code.u32(operand)?);
         let (static_table, step_table, actor_table) = (table(0x4b)?, table(0x6a)?, table(0x70)?);
-        let sequences = library.pointed(find(&SEQUENCE)?.u32(3)?)?;
+        let (layout, sequences) = LAYOUTS.iter().find_map(|layout| {
+            let address = find(&layout.sequence)?.u32(3)?;
+            Some((layout, library.pointed(address)?))
+        })?;
 
         let statics = (0..count(0x3f)?)
             .map(|index| item(static_table.from(index * STATIC_SIZE)?))
             .collect::<Option<Vec<_>>>()?;
         let actors = (0..count(0x5f)?)
             .map(|index| {
-                let actor = actor_table.from(index * ACTOR_SIZE)?;
-                let sequence = u32::try_from(actor.i32(0x62)?).ok()?;
+                let actor = actor_table.from(index * layout.actor_size)?;
+                let padded = actor.from(layout.padding)?;
+                let sequence = u32::try_from(padded.i32(0x62)?).ok()?;
                 Some(Actor {
                     item: item(actor)?,
                     flags: actor.u16(0x54)?,
-                    start: actor.pair(0x56)?,
-                    edge: actor.i32(0x5e)?,
+                    start: padded.pair(0x56)?,
+                    edge: padded.i32(0x5e)?,
                     sequence: sequences.pair(sequence.checked_mul(8)?)?,
                 })
             })
@@ -420,7 +507,7 @@ impl Scene {
         let last = actors.iter().map(|actor| actor.sequence[1]).max()?;
         let steps = (0..=last)
             .take(MAX_ITEMS as usize)
-            .map(|index| step(step_table.from(index as u32 * STEP_SIZE)?))
+            .map(|index| step(step_table.from(index as u32 * layout.step_size + layout.padding)?))
             .collect::<Option<Vec<_>>>()?;
         if actors.iter().any(|actor| {
             let [first, last] = actor.sequence;
@@ -446,5 +533,26 @@ impl Scene {
             sprites,
             sheets,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compressed_rows_are_unpacked() {
+        let data = [
+            3, 7, 0, 0, // Three times 7, end of the row.
+            0, 3, 1, 2, 3, 0, // Three different ones, and a byte to align them.
+            0, 2, 0, 1, // One row up.
+            9, 5, // Too long for the row.
+            0, 1, 4, 4, // Nothing is read after the end.
+        ];
+        let rows = unpack(&data, 4, 3).unwrap();
+        assert_eq!(rows, [7, 7, 7, 0, 1, 2, 3, 0, 0, 0, 0, 5]);
+        // Cut in the middle of different ones.
+        assert!(unpack(&data[..6], 4, 3).is_none());
+        assert!(unpack(&data, usize::MAX, 3).is_none());
     }
 }
