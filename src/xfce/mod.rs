@@ -4,6 +4,7 @@
 mod cleanup;
 mod icons;
 mod pulse;
+mod savers;
 mod settings;
 mod sounds;
 mod theme;
@@ -57,6 +58,7 @@ const ZOOMED: &str = "5";
 /// What to apply.
 #[derive(Clone, Copy)]
 pub struct Parts {
+    pub screen_saver: bool,
     pub sounds: bool,
     pub pointers: bool,
     pub wallpaper: bool,
@@ -241,7 +243,7 @@ fn apply_wallpaper(assets: &Assets, colors: &Colors, backdrops: &[String]) -> Re
     Ok(())
 }
 
-fn save_previous_settings(backdrops: &[String]) -> io::Result<()> {
+fn save_previous_settings(backdrops: &[String], screen_saver: bool) -> io::Result<()> {
     let mut list = vec![
         (GTK_THEME.0, GTK_THEME.1.to_owned(), "string"),
         (WINDOW_THEME.0, WINDOW_THEME.1.to_owned(), "string"),
@@ -266,11 +268,22 @@ fn save_previous_settings(backdrops: &[String]) -> io::Result<()> {
             list.push((DESKTOP, format!("{backdrop}/{name}"), kind));
         }
     }
+    if screen_saver {
+        for ((channel, name), kind) in [(savers::LIST, "string"), (savers::MODE, "int")] {
+            list.push((channel, name.to_owned(), kind));
+        }
+    }
     let directory = data_directory()?;
     std::fs::create_dir_all(&directory)?;
-    let commands = sounds::hook_files(&autostart()?)
-        .map(|file| format!("rm -f {}", settings::quote(&file.to_string_lossy())));
-    settings::save_script(&directory.join(SCRIPT), &list, &commands)
+    let mut commands: Vec<String> = sounds::hook_files(&autostart()?)
+        .map(|file| format!("rm -f {}", settings::quote(&file.to_string_lossy())))
+        .to_vec();
+    let script = directory.join(SCRIPT);
+    if screen_saver {
+        let current = std::fs::read_to_string(&script).unwrap_or_default();
+        commands.extend(savers::save_xscreensaver(&directory, &current)?);
+    }
+    settings::save_script(&script, &list, &commands)
 }
 
 fn apply(path: &Path, name: &str, colors: &Colors, parts: Parts) -> Result<(), String> {
@@ -278,7 +291,7 @@ fn apply(path: &Path, name: &str, colors: &Colors, parts: Parts) -> Result<(), S
     let home = home().map_err(text)?;
     let assets = parse::assets(path)?;
     let backdrops = settings::backdrops(&settings::monitors());
-    save_previous_settings(&backdrops).map_err(text)?;
+    save_previous_settings(&backdrops, parts.screen_saver).map_err(text)?;
 
     let mut changed: Vec<(Setting, &str)> = Vec::new();
     if parts.colors {
@@ -343,6 +356,10 @@ fn apply(path: &Path, name: &str, colors: &Colors, parts: Parts) -> Result<(), S
     if parts.sounds {
         // Without a sound server, there is nothing to forget.
         let _ = pulse::forget_samples(sounds::event_names());
+    }
+    // Last: the rest is applied even if the password is refused.
+    if parts.screen_saver {
+        result = result.and(savers::apply(path, name));
     }
     result
 }

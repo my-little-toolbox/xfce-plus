@@ -195,6 +195,8 @@ pub struct Theme {
     pub pointers: Vec<Pointer>,
     /// Files inside the theme, in `SOUND_EVENTS` order. `None` when the event is silent.
     pub sounds: Vec<Option<String>>,
+    /// Library of the screen saver, if it is one that can be played.
+    pub screen_saver: Option<Vec<u8>>,
     /// Parts that could not be loaded.
     pub warnings: Vec<String>,
 }

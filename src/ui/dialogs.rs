@@ -4,9 +4,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use eframe::egui::{
-    self, Color32, CursorIcon, Key, Pos2, Rect, Sense, TextureHandle, Ui, Vec2, ViewportBuilder,
-    ViewportId, X11WindowType,
+    self, Color32, ColorImage, CursorIcon, Key, Pos2, Rect, Sense, TextureHandle, TextureOptions,
+    Ui, Vec2, ViewportBuilder, ViewportId, X11WindowType,
 };
+use xfce_plus::saver::{self, Engine, Scene};
 
 use super::widgets::{
     Skin, button, fill, label, label_width, list_box, sunken_frame, tabs, take_default_action,
@@ -286,49 +287,133 @@ fn pointer_frame(ui: &Ui, pointer: &Pointer, textures: &[TextureHandle]) -> egui
     textures[0].id()
 }
 
-/// Full screen star field. Returns true when any input dismisses it.
-pub fn screen_saver(ctx: &egui::Context, elapsed: f64) -> bool {
-    let builder = ViewportBuilder::default()
-        .with_title("Screen Saver")
-        .with_decorations(false)
-        .with_fullscreen(true);
-    ctx.show_viewport_immediate(
-        ViewportId::from_hash_of("screen saver"),
-        builder,
-        |ui, _| {
-            let rect = ui.max_rect();
-            let painter = ui.painter();
-            fill(painter, rect, Color32::BLACK);
-            ui.ctx().set_cursor_icon(CursorIcon::None);
-            ui.interact(rect, ui.scope_id().with("stars"), Sense::hover());
-            for star in 0..300 {
-                let start = f64::from(noise(star, 3));
-                let depth = 1.0 - (start + elapsed * 0.25).fract() as f32;
-                let direction = Vec2::new(noise(star, 1) - 0.5, noise(star, 2) - 0.5);
-                let pos = rect.center() + direction * rect.width() * 0.25 / depth.max(0.02);
-                let size = if depth < 0.3 {
-                    3.0
-                } else if depth < 0.6 {
-                    2.0
-                } else {
-                    1.0
-                };
-                let gray = (255.0 * (1.0 - depth * 0.7)) as u8;
-                let place = Rect::from_min_size(pos.floor(), Vec2::splat(size));
-                fill(painter, place, Color32::from_gray(gray));
-            }
-            ui.ctx().request_repaint();
-            // Ignore the end of the click that started it.
-            elapsed > 0.5
-                && ui.input(|input| {
-                    input.viewport().close_requested()
-                        || input.pointer.any_pressed()
-                        || input.pointer.delta().length() > 3.0
-                        || input
-                            .events
-                            .iter()
-                            .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
-                })
-        },
-    )
+/// A screen saver being played.
+struct PlayedScene {
+    engine: Engine,
+    /// In pixels of the screen.
+    size: [u32; 2],
+    started: f64,
+    texture: TextureHandle,
+}
+
+/// Full screen preview: the screen saver of the theme if it can be played, or a
+/// star field.
+pub struct ScreenSaver {
+    started: f64,
+    library: Option<Vec<u8>>,
+    playing: Option<PlayedScene>,
+}
+
+impl ScreenSaver {
+    pub fn new(ctx: &egui::Context, library: Option<Vec<u8>>) -> Self {
+        Self {
+            started: ctx.input(|input| input.time),
+            library,
+            playing: None,
+        }
+    }
+
+    /// Returns true when any input dismisses it.
+    pub fn show(&mut self, ctx: &egui::Context) -> bool {
+        let elapsed = ctx.input(|input| input.time) - self.started;
+        let builder = ViewportBuilder::default()
+            .with_title("Screen Saver")
+            .with_decorations(false)
+            .with_fullscreen(true);
+        ctx.show_viewport_immediate(
+            ViewportId::from_hash_of("screen saver"),
+            builder,
+            |ui, _| {
+                let rect = ui.max_rect();
+                fill(ui.painter(), rect, Color32::BLACK);
+                ui.ctx().set_cursor_icon(CursorIcon::None);
+                ui.interact(rect, ui.scope_id().with("saver"), Sense::hover());
+                if self.play(ui, rect, elapsed).is_none() {
+                    star_field(ui, rect, elapsed);
+                }
+                // Ignore the end of the click that started it.
+                elapsed > 0.5
+                    && ui.input(|input| {
+                        input.viewport().close_requested()
+                            || input.pointer.any_pressed()
+                            || input.pointer.delta().length() > 3.0
+                            || input.events.iter().any(|event| {
+                                matches!(event, egui::Event::Key { pressed: true, .. })
+                            })
+                    })
+            },
+        )
+    }
+
+    fn play(&mut self, ui: &Ui, rect: Rect, elapsed: f64) -> Option<()> {
+        let library = self.library.as_ref()?;
+        let pixels = ui.ctx().pixels_per_point();
+        let size = [rect.width(), rect.height()].map(|side| (side * pixels).round() as u32);
+        let scale = saver::scale(size[1]);
+        let [width, height] = size.map(|side| side.div_ceil(scale).max(1) as i32);
+        // The window only gets its final size after a few frames.
+        if self
+            .playing
+            .as_ref()
+            .is_none_or(|playing| playing.size != size)
+        {
+            let seed = (elapsed * 1000.0) as u32;
+            self.playing = Some(PlayedScene {
+                engine: Engine::new(Scene::read(library).ok()?, [width, height], seed),
+                size,
+                started: elapsed,
+                texture: ui.ctx().load_texture(
+                    "screen saver",
+                    ColorImage::filled([1, 1], Color32::BLACK),
+                    TextureOptions::NEAREST,
+                ),
+            });
+        }
+        let playing = self.playing.as_mut()?;
+        let now = ((elapsed - playing.started) * 1000.0) as u32;
+        let changed = !playing.engine.update(now).is_empty();
+        if changed || now == 0 {
+            let whole = saver::Rect {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            };
+            let picture = playing.engine.draw(whole).into_iter().map(|pixel| {
+                let [_, red, green, blue] = pixel.to_be_bytes();
+                Color32::from_rgb(red, green, blue)
+            });
+            let image = ColorImage::new([width as usize, height as usize], picture.collect());
+            playing.texture.set(image, TextureOptions::NEAREST);
+        }
+        let shown = Vec2::new(width as f32, height as f32) * scale as f32 / pixels;
+        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let place = Rect::from_min_size(rect.min, shown);
+        ui.painter()
+            .image(playing.texture.id(), place, uv, Color32::WHITE);
+        let idle = Duration::from_millis(u64::from(playing.engine.idle_time()));
+        ui.ctx().request_repaint_after(idle);
+        Some(())
+    }
+}
+
+fn star_field(ui: &Ui, rect: Rect, elapsed: f64) {
+    let painter = ui.painter();
+    for star in 0..300 {
+        let start = f64::from(noise(star, 3));
+        let depth = 1.0 - (start + elapsed * 0.25).fract() as f32;
+        let direction = Vec2::new(noise(star, 1) - 0.5, noise(star, 2) - 0.5);
+        let pos = rect.center() + direction * rect.width() * 0.25 / depth.max(0.02);
+        let size = if depth < 0.3 {
+            3.0
+        } else if depth < 0.6 {
+            2.0
+        } else {
+            1.0
+        };
+        let gray = (255.0 * (1.0 - depth * 0.7)) as u8;
+        let place = Rect::from_min_size(pos.floor(), Vec2::splat(size));
+        fill(painter, place, Color32::from_gray(gray));
+    }
+    ui.ctx().request_repaint();
 }

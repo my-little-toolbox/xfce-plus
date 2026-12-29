@@ -12,6 +12,8 @@ arch=$(uname -m)
 app=/build/AppDir
 rm -rf "$app"
 install -Dm755 "$CARGO_TARGET_DIR/release/xfce-plus" "$app/usr/bin/xfce-plus"
+# Copied by the program next to the settings it changes (src/xfce/savers.rs).
+install -Dm755 "$CARGO_TARGET_DIR/release/xfce-plus-saver" "$app/usr/bin/xfce-plus-saver"
 install -Dm755 packaging/linux/appimage/AppRun "$app/AppRun"
 install -Dm644 assets/icons/xfce-plus.svg "$app/usr/share/icons/hicolor/scalable/apps/xfce-plus.svg"
 # What file managers and AppImage tools look for. The launcher of the desktop is

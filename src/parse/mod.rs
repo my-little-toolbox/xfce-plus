@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use eframe::egui::{Color32, ColorImage};
 use image::RgbaImage;
+use xfce_plus::saver::Scene;
 
 use crate::art::{self, mix};
 use crate::demo::{self, CLASSIC};
@@ -126,7 +127,24 @@ pub fn load(path: &Path, name: &str) -> Result<Theme, String> {
     }
 
     theme.sounds = sound_files(&ini);
+    theme.screen_saver = read_screen_saver(&mut files, &ini);
     Ok(theme)
+}
+
+/// Library of the screen saver of a theme, if it is one that can be played. The
+/// program itself is the same in many themes: all the content is in a library of
+/// the same name.
+fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Vec<u8>> {
+    let program = ini.file("boot", "SCRNSAVE.EXE")?;
+    let (name, _) = program.rsplit_once('.')?;
+    let library = files.read(&format!("{name}.dll")).ok()?;
+    Scene::read(&library).is_ok().then_some(library)
+}
+
+pub fn screen_saver(theme: &Path) -> Option<Vec<u8>> {
+    let mut files = Source::open(theme).ok()?;
+    let ini = Ini::parse(&files.read_theme().ok()?);
+    read_screen_saver(&mut files, &ini)
 }
 
 fn sound_files(ini: &Ini) -> Vec<Option<String>> {

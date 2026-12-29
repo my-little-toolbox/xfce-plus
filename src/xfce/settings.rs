@@ -31,6 +31,19 @@ pub fn set((channel, property): Setting, kind: &str, values: &[&str]) -> Result<
     if values.len() > 1 {
         arguments.push("-a");
     }
+    add(arguments, kind, values)
+}
+
+/// Sets a property that is a list, even of a single value.
+pub fn set_list((channel, property): Setting, kind: &str, values: &[&str]) -> Result<(), String> {
+    add(
+        vec!["-c", channel, "-p", property, "-n", "-a"],
+        kind,
+        values,
+    )
+}
+
+fn add<'a>(mut arguments: Vec<&'a str>, kind: &'a str, values: &[&'a str]) -> Result<(), String> {
     for value in values {
         arguments.extend(["-t", kind, "-s", value]);
     }

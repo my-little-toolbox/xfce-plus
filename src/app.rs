@@ -11,7 +11,7 @@ use crate::demo;
 use crate::i18n::Strings;
 use crate::library::{self, Entry, Loading};
 use crate::theme::{Colors, Fonts, Theme};
-use crate::ui::dialogs::{self, Details};
+use crate::ui::dialogs::{self, Details, ScreenSaver};
 use crate::ui::preview::{self, Textures};
 use crate::ui::rect_at;
 use crate::ui::text::TextRenderer;
@@ -30,12 +30,13 @@ pub const CATEGORY_COUNT: usize = 8;
 /// Index of the entry standing for the current XFCE settings.
 const CURRENT_SETTINGS: usize = 0;
 // Categories that can be applied. The others stay disabled.
+const SCREEN_SAVER_CATEGORY: usize = 0;
 const SOUNDS_CATEGORY: usize = 1;
 const POINTERS_CATEGORY: usize = 2;
 const WALLPAPER_CATEGORY: usize = 3;
 const ICONS_CATEGORY: usize = 4;
 const COLORS_CATEGORY: usize = 5;
-const APPLICABLE: std::ops::RangeInclusive<usize> = SOUNDS_CATEGORY..=COLORS_CATEGORY;
+const APPLICABLE: std::ops::RangeInclusive<usize> = SCREEN_SAVER_CATEGORY..=COLORS_CATEGORY;
 /// Longest list of problems that fits in a message box.
 const MAX_WARNINGS: usize = 12;
 
@@ -43,7 +44,7 @@ enum Dialog {
     Notice { lines: Vec<String>, then_quit: bool },
     Details(Details),
     ConfirmCleanup,
-    ScreenSaver { started: f64 },
+    ScreenSaver(ScreenSaver),
 }
 
 /// The previewed theme and GPU copies of its pictures.
@@ -207,13 +208,23 @@ impl App {
     /// Applies the shown theme in the background, then may close the window.
     fn apply(&mut self, ctx: &egui::Context, then_quit: bool) {
         let parts = Parts {
+            screen_saver: self.categories[SCREEN_SAVER_CATEGORY]
+                && self.shown.theme.screen_saver.is_some(),
             sounds: self.categories[SOUNDS_CATEGORY],
             pointers: self.categories[POINTERS_CATEGORY],
             wallpaper: self.categories[WALLPAPER_CATEGORY],
             icons: self.categories[ICONS_CATEGORY],
             colors: self.categories[COLORS_CATEGORY],
         };
-        if !(parts.sounds || parts.pointers || parts.wallpaper || parts.icons || parts.colors) {
+        let Parts {
+            screen_saver,
+            sounds,
+            pointers,
+            wallpaper,
+            icons,
+            colors,
+        } = parts;
+        if !(screen_saver || sounds || pointers || wallpaper || icons || colors) {
             self.dialog = Some(Dialog::Notice {
                 lines: self.strings.nothing_to_apply.clone(),
                 then_quit: false,
@@ -243,6 +254,9 @@ impl App {
                 }
             }
             Err(error) => {
+                // A part of the theme may have been applied.
+                self.applied = xfce::applied_colors();
+                self.colors = current_settings(&self.strings, self.applied).colors;
                 self.dialog = Some(Dialog::Notice {
                     lines: vec![self.strings.apply_failed.clone(), error],
                     then_quit: false,
@@ -364,9 +378,10 @@ impl App {
         );
         let screen_saver = place(434.0, 51.0, SIDE_WIDTH - 16.0, 23.0);
         if widgets::button(ui, skin, screen_saver, &s.screen_saver_button, true, false) {
-            dialog = Some(Dialog::ScreenSaver {
-                started: ui.input(|input| input.time),
-            });
+            dialog = Some(Dialog::ScreenSaver(ScreenSaver::new(
+                ui.ctx(),
+                theme.screen_saver.clone(),
+            )));
         }
         let details = place(434.0, 81.0, SIDE_WIDTH - 16.0, 23.0);
         if widgets::button(ui, skin, details, &s.pointers_sounds_button, true, false) {
@@ -390,7 +405,9 @@ impl App {
             .zip(&s.categories)
             .zip(&mut self.categories)
         {
-            let enabled = is_theme && APPLICABLE.contains(&index);
+            // Most screen savers are Windows programs that cannot be played.
+            let missing = index == SCREEN_SAVER_CATEGORY && theme.screen_saver.is_none();
+            let enabled = is_theme && APPLICABLE.contains(&index) && !missing;
             widgets::checkbox(
                 ui,
                 skin,
@@ -500,10 +517,7 @@ impl App {
                 }
                 closed
             }
-            Some(Dialog::ScreenSaver { started }) => {
-                let now = ctx.input(|input| input.time);
-                dialogs::screen_saver(ctx, now - *started)
-            }
+            Some(Dialog::ScreenSaver(saver)) => saver.show(ctx),
         };
         if closed {
             self.dialog = None;
