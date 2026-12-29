@@ -1,10 +1,11 @@
-//! Screen savers of the Plus! 95 themes. Nothing of the original programs is run.
+//! Screen savers of the Plus! themes. Nothing of the original programs is run.
 
 mod blocks;
 mod dll;
 mod engine;
 mod explode;
 mod lens;
+mod slides;
 
 use image::imageops::FilterType;
 
@@ -12,6 +13,9 @@ use blocks::Blocks;
 use dll::Scene;
 use engine::Engine;
 use lens::Lens;
+use slides::Slides;
+
+const FILTER: FilterType = FilterType::Triangle;
 
 /// Height of the screens these screen savers were made for.
 const ORIGINAL_HEIGHT: u32 = 600;
@@ -80,7 +84,12 @@ impl Random {
     }
 }
 
-/// What a screen saver does with its file.
+fn color(pixel: image::Rgb<u8>) -> u32 {
+    let [red, green, blue] = pixel.0;
+    u32::from_be_bytes([0, red, green, blue])
+}
+
+/// What a screen saver does with its files.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     /// The file is a library that holds pictures and their movements.
@@ -89,13 +98,15 @@ pub enum Kind {
     Blocks,
     /// The file is a picture, seen through a glass sphere.
     Lens,
+    /// The files are pictures, shown one after the other.
+    Slides,
 }
 
-/// A screen saver and its file.
+/// A screen saver and its files: a single one, except for `Kind::Slides`.
 #[derive(Clone)]
 pub struct Program {
     pub kind: Kind,
-    pub data: Vec<u8>,
+    pub files: Vec<Vec<u8>>,
 }
 
 impl Program {
@@ -109,21 +120,53 @@ impl Program {
             Some(Kind::Blocks)
         } else if holds("Lens Screen Saver") {
             Some(Kind::Lens)
+        } else if holds("Screen Saver using DirectAnimation") {
+            Some(Kind::Slides)
         } else {
             None
         }
     }
 
+    /// The pictures that a program of the last kind shows, in order: their folder,
+    /// then their names.
+    pub fn slides(program: &[u8]) -> Option<(String, Vec<String>)> {
+        let texts = || {
+            program
+                .split(|byte| !(b' '..=b'~').contains(byte))
+                .filter_map(|text| std::str::from_utf8(text).ok())
+        };
+        let folder = texts()
+            .find_map(|text| text.split_once(r"\Themes\")?.1.strip_suffix('\\'))?
+            .to_owned();
+        let mut names: Vec<String> = texts()
+            .filter(|text| text.ends_with(".jpg"))
+            .map(str::to_owned)
+            .collect();
+        names.sort();
+        Some((folder, names)).filter(|(_, names)| !names.is_empty())
+    }
+
+    fn file(&self) -> &[u8] {
+        self.files.first().map_or(&[], Vec::as_slice)
+    }
+
     /// Fails if it cannot be played.
     pub fn check(&self) -> Result<(), String> {
         match self.kind {
-            Kind::Scene => Scene::read(&self.data).map(drop).map_err(str::to_owned),
+            Kind::Scene => Scene::read(self.file()).map(drop).map_err(str::to_owned),
             Kind::Blocks | Kind::Lens => self.picture().map(drop),
+            // Decoding all of them would be slow.
+            Kind::Slides if self.files.is_empty() => Err("no picture".to_owned()),
+            Kind::Slides => self
+                .files
+                .iter()
+                .try_for_each(|file| image::guess_format(file).map(drop))
+                .map_err(|error| error.to_string()),
         }
     }
 
     fn picture(&self) -> Result<image::DynamicImage, String> {
-        image::load_from_memory(&self.data).map_err(|error| error.to_string())
+        image::load_from_memory(self.file()).map_err(|error| error.to_string())
     }
 
     /// How many times pixels are enlarged on a screen of this height. Pictures
@@ -131,24 +174,28 @@ impl Program {
     pub fn scale(&self, height: u32) -> u32 {
         match self.kind {
             Kind::Scene => ((height + ORIGINAL_HEIGHT / 2) / ORIGINAL_HEIGHT).max(1),
-            Kind::Blocks | Kind::Lens => 1,
+            Kind::Blocks | Kind::Lens | Kind::Slides => 1,
         }
     }
 
     pub fn start(&self, size: [i32; 2], seed: u32) -> Result<Player, String> {
         if self.kind == Kind::Scene {
-            let scene = Scene::read(&self.data)?;
+            let scene = Scene::read(self.file())?;
             return Ok(Player::Scene(Engine::new(scene, size, seed)));
         }
         let size = size.map(|length| length.max(1));
+        if self.kind == Kind::Slides {
+            self.check()?;
+            return Ok(Player::Slides(Slides::new(self.files.clone(), size)));
+        }
         let [width, height] = size.map(|length| length as u32);
         // Like the wallpaper: fills the screen, and is cut if needed.
         let picture = self
             .picture()?
-            .resize_to_fill(width, height, FilterType::Triangle)
+            .resize_to_fill(width, height, FILTER)
             .into_rgb8()
             .pixels()
-            .map(|pixel| u32::from_be_bytes([0, pixel[0], pixel[1], pixel[2]]))
+            .map(|&pixel| color(pixel))
             .collect();
         let zoom = (f64::from(width) / f64::from(ORIGINAL_WIDTH))
             .min(f64::from(height) / f64::from(ORIGINAL_HEIGHT));
@@ -165,6 +212,7 @@ pub enum Player {
     Scene(Engine),
     Blocks(Blocks),
     Lens(Lens),
+    Slides(Slides),
 }
 
 impl Player {
@@ -175,6 +223,7 @@ impl Player {
             Self::Scene(engine) => engine.update(now),
             Self::Blocks(blocks) => blocks.update(now),
             Self::Lens(lens) => lens.update(now),
+            Self::Slides(slides) => slides.update(now),
         }
     }
 
@@ -184,6 +233,7 @@ impl Player {
             Self::Scene(engine) => engine.idle_time(),
             Self::Blocks(blocks) => blocks.idle_time(),
             Self::Lens(lens) => lens.idle_time(),
+            Self::Slides(slides) => slides.idle_time(),
         }
     }
 
@@ -193,6 +243,7 @@ impl Player {
             Self::Scene(engine) => engine.draw(area),
             Self::Blocks(blocks) => blocks.draw(area),
             Self::Lens(lens) => lens.draw(area),
+            Self::Slides(slides) => slides.draw(area),
         }
     }
 }
@@ -210,14 +261,26 @@ mod tests {
         let effect = |text: &str| Program::effect(&program(text));
         assert_eq!(effect("Blocks Screen Saver"), Some(Kind::Blocks));
         assert_eq!(effect("Lens Screen Saver"), Some(Kind::Lens));
+        assert_eq!(
+            effect("Fashion Screen Saver using DirectAnimation"),
+            Some(Kind::Slides)
+        );
         assert_eq!(effect("Another Screen Saver"), None);
+    }
+
+    #[test]
+    fn slides_are_listed_in_order() {
+        let program = b"MZ\0b_02.jpg\0\0b_01.jpg\0C:\\Plus!\\Themes\\Trip\\\0Config\0";
+        let names = ["b_01.jpg", "b_02.jpg"].map(str::to_owned).to_vec();
+        assert_eq!(Program::slides(program), Some(("Trip".to_owned(), names)));
+        assert_eq!(Program::slides(b"b_01.jpg"), None);
     }
 
     #[test]
     fn a_broken_picture_is_refused() {
         let program = Program {
             kind: Kind::Lens,
-            data: b"not a picture".to_vec(),
+            files: vec![b"not a picture".to_vec()],
         };
         assert!(program.check().is_err());
         assert!(program.start([800, 600], 1).is_err());

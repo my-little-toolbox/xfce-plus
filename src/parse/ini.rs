@@ -66,6 +66,7 @@ impl Ini {
         {
             value = file;
         }
+        value = value.trim_matches('"');
         if value.to_lowercase().starts_with("%themedir%") {
             value = &value["%themedir%".len()..];
         }
@@ -90,7 +91,8 @@ mod tests {
         let ini = Ini::parse(
             b"; comment\r\nstray\r\n[Theme]\r\nDisplayName=Caf\xe9\r\n[A\\B]\r\n\
               one=%ThemeDir%Plus!\\x.ico,0\r\ntwo=%SystemRoot%\\y.dll,-123\r\n\
-              three=dir\\z.cur\r\nempty=\r\nfour=C:\\w.cur\r\nfive=mydocs.dll,0\r\n",
+              three=dir\\z.cur\r\nempty=\r\nfour=C:\\w.cur\r\nfive=mydocs.dll,0\r\n\
+              six=\"%ThemeDir%a b.scr\"\r\n",
         );
         assert_eq!(ini.get("theme", "displayname"), Some("Café"));
         assert_eq!(ini.get("theme", "nothing"), None);
@@ -100,6 +102,7 @@ mod tests {
         assert_eq!(ini.file("a\\b", "empty"), None);
         assert_eq!(ini.file("a\\b", "four"), None);
         assert_eq!(ini.file("a\\b", "five"), None);
+        assert_eq!(ini.file("a\\b", "six").as_deref(), Some("a b.scr"));
     }
 
     #[test]

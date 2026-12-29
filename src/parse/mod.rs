@@ -133,20 +133,33 @@ pub fn load(path: &Path, name: &str) -> Result<Theme, String> {
 
 /// Screen saver of a theme, if it is one that can be played. The program itself is
 /// the same in many themes: all the content is in a library of the same name.
-/// Others change what is on the screen: they are given the wallpaper.
+/// Others change what is on the screen, and are given the wallpaper, or show the
+/// pictures of the theme.
 fn read_screen_saver(files: &mut Source, ini: &Ini) -> Option<Program> {
     let file = ini.file("boot", "SCRNSAVE.EXE")?;
     let (name, _) = file.rsplit_once('.')?;
     let program = match files.read(&format!("{name}.dll")) {
         Ok(data) => Program {
             kind: Kind::Scene,
-            data,
+            files: vec![data],
         },
         Err(_) => {
-            let wallpaper = ini.file(r"Control Panel\Desktop", "Wallpaper")?;
+            let program = files.read(&file).ok()?;
+            let kind = Program::effect(&program)?;
+            let pictures = if kind == Kind::Slides {
+                let (folder, names) = Program::slides(&program)?;
+                let path = |name| format!("{folder}/{name}");
+                names.into_iter().map(path).collect()
+            } else {
+                let wallpaper = ini.file(r"Control Panel\Desktop", "Wallpaper")?;
+                vec![wallpaper_image(&wallpaper)]
+            };
             Program {
-                kind: Program::effect(&files.read(&file).ok()?)?,
-                data: files.read(&wallpaper_image(&wallpaper)).ok()?,
+                kind,
+                files: pictures
+                    .iter()
+                    .map(|picture| files.read(picture).ok())
+                    .collect::<Option<_>>()?,
             }
         }
     };
