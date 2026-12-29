@@ -5,7 +5,6 @@
 # XFCE Plus!
 
 A replica of the Windows 98 "Desktop Themes" control panel, for XFCE on X11.
-See `CAHIER_DES_CHARGES.md` for the full specification (in French).
 
 ## Status
 
