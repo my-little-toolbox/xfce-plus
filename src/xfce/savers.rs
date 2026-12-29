@@ -16,6 +16,7 @@ use std::process::Command;
 use super::settings::{self, Setting};
 use super::{data_directory, home, user_data};
 use crate::{library, parse};
+use xfce_plus::saver::{Kind, Program};
 
 const PROGRAM: &str = "xfce-plus-saver";
 const FOLDER: &str = "screen-savers";
@@ -46,7 +47,16 @@ const OTHER_DEFAULTS: [&str; 3] = [
 struct Saver {
     name: String,
     slug: String,
-    dll: Vec<u8>,
+    program: Program,
+}
+
+/// Extension of the copied file, and the option that tells how to play it.
+fn format(kind: Kind) -> (&'static str, &'static str) {
+    match kind {
+        Kind::Scene => ("dll", ""),
+        Kind::Blocks => ("picture", "--blocks "),
+        Kind::Lens => ("picture", "--lens "),
+    }
 }
 
 fn launchers() -> io::Result<PathBuf> {
@@ -156,7 +166,7 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
         .filter(|entry| entry.path != theme)
         .filter_map(|entry| {
             Some(Saver {
-                dll: parse::screen_saver(&entry.path)?,
+                program: parse::screen_saver(&entry.path)?,
                 slug: slug(&entry.name),
                 name: entry.name,
             })
@@ -169,7 +179,7 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
         Saver {
             name: name.to_owned(),
             slug: selected.clone(),
-            dll: parse::screen_saver(theme).ok_or("no screen saver")?,
+            program: parse::screen_saver(theme).ok_or("no screen saver")?,
         },
     );
 
@@ -198,19 +208,25 @@ pub fn apply(theme: &Path, name: &str) -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(text)?;
     std::fs::create_dir_all(&launchers).map_err(text)?;
     let mut commands = Vec::new();
-    for Saver { name, slug, dll } in &savers {
-        let file = folder.join(format!("{slug}.dll"));
-        write(&file, dll, 0o644).map_err(text)?;
+    for Saver {
+        name,
+        slug,
+        program,
+    } in &savers
+    {
+        let (extension, option) = format(program.kind);
+        let file = folder.join(format!("{slug}.{extension}"));
+        write(&file, &program.data, 0o644).map_err(text)?;
         let file = plain(&file).map_err(text)?;
         if let Some(system) = &system {
-            let command = format!("{} -root \"{file}\"", plain(system).map_err(text)?);
+            let command = format!("{} -root {option}\"{file}\"", plain(system).map_err(text)?);
             let path = launchers.join(format!("{PREFIX}{slug}.desktop"));
             write(&path, launcher(name, &command).as_bytes(), 0o644).map_err(text)?;
         }
         // The name comes first, between quotes.
         let title = name.replace(['"', '\\'], "").replace(char::is_control, " ");
         commands.push(format!(
-            "\"{TITLE}{title}\" \"{program_text}\" -root \"{file}\""
+            "\"{TITLE}{title}\" \"{program_text}\" -root {option}\"{file}\""
         ));
     }
 
@@ -377,7 +393,10 @@ fn remove_files(launchers: &Path, data: &Path) -> io::Result<()> {
     let folder = data.join(FOLDER);
     if let Ok(files) = std::fs::read_dir(&folder) {
         for file in files.flatten().map(|file| file.path()) {
-            if file.extension().is_some_and(|extension| extension == "dll") {
+            if file
+                .extension()
+                .is_some_and(|extension| extension == "dll" || extension == "picture")
+            {
                 ignore_missing(std::fs::remove_file(file))?;
             }
         }
@@ -425,6 +444,7 @@ mod tests {
             "launchers/mine.desktop",
             "data/xfce-plus-saver",
             "data/screen-savers/a.dll",
+            "data/screen-savers/b.picture",
             "data/wallpaper-1.jpg",
         ];
         for file in files {

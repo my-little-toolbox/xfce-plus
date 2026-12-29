@@ -4,6 +4,7 @@
 //! then follows a path until a timer, the end of the path or the edge of the
 //! screen makes it go on.
 
+use super::Rect;
 use super::dll::{Actor, Item, Path, Scene, Sheet, Step, Tile};
 
 /// Unit of the delays, in milliseconds.
@@ -70,26 +71,6 @@ enum Side {
     Right,
     Bottom,
     Left,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Rect {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
-}
-
-impl Rect {
-    pub fn intersect(self, other: Self) -> Option<Self> {
-        let rect = Self {
-            left: self.left.max(other.left),
-            top: self.top.max(other.top),
-            right: self.right.min(other.right),
-            bottom: self.bottom.min(other.bottom),
-        };
-        (rect.left < rect.right && rect.top < rect.bottom).then_some(rect)
-    }
 }
 
 /// A picture on the screen.

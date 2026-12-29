@@ -7,7 +7,7 @@ use eframe::egui::{
     self, Color32, ColorImage, CursorIcon, Key, Pos2, Rect, Sense, TextureHandle, TextureOptions,
     Ui, Vec2, ViewportBuilder, ViewportId, X11WindowType,
 };
-use xfce_plus::saver::{self, Engine, Scene};
+use xfce_plus::saver::{self, Player, Program};
 
 use super::widgets::{
     Skin, button, fill, label, label_width, list_box, sunken_frame, tabs, take_default_action,
@@ -289,7 +289,7 @@ fn pointer_frame(ui: &Ui, pointer: &Pointer, textures: &[TextureHandle]) -> egui
 
 /// A screen saver being played.
 struct PlayedScene {
-    engine: Engine,
+    player: Player,
     /// In pixels of the screen.
     size: [u32; 2],
     started: f64,
@@ -300,15 +300,15 @@ struct PlayedScene {
 /// star field.
 pub struct ScreenSaver {
     started: f64,
-    library: Option<Vec<u8>>,
+    program: Option<Program>,
     playing: Option<PlayedScene>,
 }
 
 impl ScreenSaver {
-    pub fn new(ctx: &egui::Context, library: Option<Vec<u8>>) -> Self {
+    pub fn new(ctx: &egui::Context, program: Option<Program>) -> Self {
         Self {
             started: ctx.input(|input| input.time),
-            library,
+            program,
             playing: None,
         }
     }
@@ -346,10 +346,10 @@ impl ScreenSaver {
     }
 
     fn play(&mut self, ui: &Ui, rect: Rect, elapsed: f64) -> Option<()> {
-        let library = self.library.as_ref()?;
+        let program = self.program.as_ref()?;
         let pixels = ui.ctx().pixels_per_point();
         let size = [rect.width(), rect.height()].map(|side| (side * pixels).round() as u32);
-        let scale = saver::scale(size[1]);
+        let scale = program.scale(size[1]);
         let [width, height] = size.map(|side| side.div_ceil(scale).max(1) as i32);
         // The window only gets its final size after a few frames.
         if self
@@ -359,39 +359,41 @@ impl ScreenSaver {
         {
             let seed = (elapsed * 1000.0) as u32;
             self.playing = Some(PlayedScene {
-                engine: Engine::new(Scene::read(library).ok()?, [width, height], seed),
+                player: program.start([width, height], seed).ok()?,
                 size,
                 started: elapsed,
                 texture: ui.ctx().load_texture(
                     "screen saver",
-                    ColorImage::filled([1, 1], Color32::BLACK),
+                    ColorImage::filled([width as usize, height as usize], Color32::BLACK),
                     TextureOptions::NEAREST,
                 ),
             });
         }
         let playing = self.playing.as_mut()?;
         let now = ((elapsed - playing.started) * 1000.0) as u32;
-        let changed = !playing.engine.update(now).is_empty();
-        if changed || now == 0 {
-            let whole = saver::Rect {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            };
-            let picture = playing.engine.draw(whole).into_iter().map(|pixel| {
+        let whole = saver::Rect::of_size([width, height]);
+        let mut changes = playing.player.update(now);
+        if now == 0 {
+            changes = vec![whole];
+        }
+        for area in changes.iter().filter_map(|area| area.intersect(whole)) {
+            let picture = playing.player.draw(area).into_iter().map(|pixel| {
                 let [_, red, green, blue] = pixel.to_be_bytes();
                 Color32::from_rgb(red, green, blue)
             });
-            let image = ColorImage::new([width as usize, height as usize], picture.collect());
-            playing.texture.set(image, TextureOptions::NEAREST);
+            let size = [area.right - area.left, area.bottom - area.top];
+            let image = ColorImage::new(size.map(|side| side as usize), picture.collect());
+            let place = [area.left, area.top].map(|side| side as usize);
+            playing
+                .texture
+                .set_partial(place, image, TextureOptions::NEAREST);
         }
         let shown = Vec2::new(width as f32, height as f32) * scale as f32 / pixels;
         let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         let place = Rect::from_min_size(rect.min, shown);
         ui.painter()
             .image(playing.texture.id(), place, uv, Color32::WHITE);
-        let idle = Duration::from_millis(u64::from(playing.engine.idle_time()));
+        let idle = Duration::from_millis(u64::from(playing.player.idle_time()));
         ui.ctx().request_repaint_after(idle);
         Some(())
     }

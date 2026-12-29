@@ -44,7 +44,7 @@ enum Dialog {
     Notice { lines: Vec<String>, then_quit: bool },
     Details(Details),
     ConfirmCleanup,
-    ScreenSaver(ScreenSaver),
+    ScreenSaver(Box<ScreenSaver>),
 }
 
 /// The previewed theme and GPU copies of its pictures.
@@ -378,10 +378,10 @@ impl App {
         );
         let screen_saver = place(434.0, 51.0, SIDE_WIDTH - 16.0, 23.0);
         if widgets::button(ui, skin, screen_saver, &s.screen_saver_button, true, false) {
-            dialog = Some(Dialog::ScreenSaver(ScreenSaver::new(
+            dialog = Some(Dialog::ScreenSaver(Box::new(ScreenSaver::new(
                 ui.ctx(),
                 theme.screen_saver.clone(),
-            )));
+            ))));
         }
         let details = place(434.0, 81.0, SIDE_WIDTH - 16.0, 23.0);
         if widgets::button(ui, skin, details, &s.pointers_sounds_button, true, false) {

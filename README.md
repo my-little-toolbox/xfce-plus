@@ -114,12 +114,19 @@ color of the pack.
 ## Screen savers
 
 Screen savers (`.scr`) are Windows programs, and are never run. Those of these
-Plus! 95 themes are played by `xfce-plus-saver`, written from scratch, which only
-reads the pictures and movements in the `.dll` of the same name: Baseball,
-Dangerous Creatures, Inside your Computer, Jungle, Leonardo da Vinci, Mystery,
-Nature, Space, Sports, The Golden Era, Travel and Underwater. They have no sound
-yet. For the other themes, the box is disabled and the preview shows a star
-field.
+Plus! 95 themes are played by `xfce-plus-saver`, written from scratch:
+
+- Baseball, Dangerous Creatures, Inside your Computer, Jungle, Leonardo da Vinci,
+  Mystery, Nature, Space, Sports, The Golden Era, Travel and Underwater: it only
+  reads the pictures and movements in the `.dll` of the same name;
+- "Blocks", in Windows 95, More Windows 95, Windows 98 and More Windows: cubes
+  that show the wallpaper of the theme pile up;
+- "Lens", in Science and The 60's USA: a glass sphere bounces in front of the
+  wallpaper of the theme.
+
+The originals of the last two could also change the current screen, and had
+options: only the default ones are there. None of these screen savers has sound
+yet. For the other themes, the box is disabled and the preview shows a star field.
 
 Applying one adds all those of the library to the list of the screen saver of the
 desktop, with names that start with "XFCE Plus!", and selects the one of the

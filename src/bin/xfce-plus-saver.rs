@@ -14,14 +14,16 @@ use x11rb::protocol::xproto::{
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
-use xfce_plus::saver::{self, Engine, Rect, Scene};
+use xfce_plus::saver::{Kind, Player, Program, Rect};
 
-const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] FILE.dll";
+const USAGE: &str = "usage: xfce-plus-saver [-root | -window-id ID] [--scale N] \
+                     (FILE.dll | --blocks PICTURE | --lens PICTURE)";
 
 struct Options {
     window: Option<Window>,
     root: bool,
     scale: Option<u32>,
+    kind: Kind,
     file: PathBuf,
 }
 
@@ -38,9 +40,12 @@ fn options() -> Option<Options> {
         .ok()
         .and_then(|id| window_id(&id));
     let (mut root, mut scale, mut file) = (false, None, None);
+    let mut kind = Kind::Scene;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("-root" | "--root") => root = true,
+            Some("--blocks") => kind = Kind::Blocks,
+            Some("--lens") => kind = Kind::Lens,
             Some("-window-id" | "--window-id") => {
                 window = Some(window_id(arguments.next()?.to_str()?)?);
             }
@@ -58,6 +63,7 @@ fn options() -> Option<Options> {
         window,
         root,
         scale,
+        kind,
         file: file?,
     })
 }
@@ -73,11 +79,11 @@ struct Screen {
 
 impl Screen {
     /// Draws a part of the scene, enlarged.
-    fn draw(&self, engine: &Engine, area: Rect) -> Result<(), Box<dyn Error>> {
+    fn draw(&self, player: &Player, area: Rect) -> Result<(), Box<dyn Error>> {
         const HEADER: usize = 32;
         let scale = self.scale as usize;
         let width = (area.right - area.left) as usize;
-        let pixels = engine.draw(area);
+        let pixels = player.draw(area);
         let big_endian = self.connection.setup().image_byte_order == ImageOrder::MSB_FIRST;
         let mut rows = Vec::with_capacity(pixels.len() * scale * scale * 4);
         for row in pixels.chunks_exact(width) {
@@ -130,7 +136,13 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
     let data = std::fs::read(&options.file)
         .map_err(|error| format!("{}: {error}", options.file.display()))?;
     // Fails before anything is shown.
-    Scene::read(&data).map_err(|error| format!("{}: {error}", options.file.display()))?;
+    let program = Program {
+        kind: options.kind,
+        data,
+    };
+    program
+        .check()
+        .map_err(|error| format!("{}: {error}", options.file.display()))?;
 
     let (connection, number) = x11rb::connect(None)?;
     let screen = connection.setup().roots[number].clone();
@@ -165,7 +177,7 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         &CreateGCAux::new().foreground(screen.black_pixel),
     )?;
 
-    let mut current: Option<(Screen, Engine)> = None;
+    let mut current: Option<(Screen, Player)> = None;
     let mut connection = Some(connection);
     let start = Instant::now();
     let mut started = 0;
@@ -200,12 +212,12 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
                     context,
                     depth: geometry.depth,
                     size,
-                    scale: options.scale.unwrap_or_else(|| saver::scale(size[1])),
+                    scale: options.scale.unwrap_or_else(|| program.scale(size[1])),
                 };
                 let seed = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(1, |time| time.as_millis() as u32);
-                let engine = Engine::new(Scene::read(&data)?, screen.scene_size(), seed);
+                let player = program.start(screen.scene_size(), seed)?;
                 started = start.elapsed().as_millis() as u32;
                 screen.connection.poly_fill_rectangle(
                     window,
@@ -217,19 +229,13 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
                         height: geometry.height,
                     }],
                 )?;
-                current = Some((screen, engine));
+                current = Some((screen, player));
                 is_new = true;
             }
         }
-        let (screen, engine) = current.as_mut().ok_or("no screen")?;
-        let [width, height] = screen.scene_size();
-        let whole = Rect {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: height,
-        };
-        let mut changes = engine.update(start.elapsed().as_millis() as u32 - started);
+        let (screen, player) = current.as_mut().ok_or("no screen")?;
+        let whole = Rect::of_size(screen.scene_size());
+        let mut changes = player.update(start.elapsed().as_millis() as u32 - started);
         while let Some(event) = screen.connection.poll_for_event()? {
             if matches!(event, Event::Expose(_)) {
                 changes = vec![whole];
@@ -240,11 +246,11 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         }
         for change in changes {
             if let Some(change) = change.intersect(whole) {
-                screen.draw(engine, change)?;
+                screen.draw(player, change)?;
             }
         }
         screen.connection.sync()?;
-        std::thread::sleep(Duration::from_millis(u64::from(engine.idle_time())));
+        std::thread::sleep(Duration::from_millis(u64::from(player.idle_time())));
     }
 }
 
